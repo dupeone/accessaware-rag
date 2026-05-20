@@ -1,0 +1,24 @@
+services:
+  api:
+    build:
+      context: ./backend
+    container_name: accessaware-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/app:/app/app
+
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: accessaware-db
+    environment:
+      - POSTGRES_USER=accessaware
+      - POSTGRES_PASSWORD=accessaware
+      - POSTGRES_DB=accessaware
+    ports:
+      - "5432:5432"
+    volumes:
+      - accessaware_pgdata:/var/lib/postgresql/data
+
+volumes:
+  accessaware_pgdata:
