@@ -5,6 +5,8 @@ services:
     container_name: accessaware-api
     ports:
       - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+psycopg://accessaware:accessaware@db:5432/accessaware      
     volumes:
       - ./backend/app:/app/app
 
