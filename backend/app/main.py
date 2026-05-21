@@ -1,7 +1,10 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from app.db.session import engine
+from app.db.session import engine, get_db
+from app.models.document import Document
+from app.models.document_chunk import DocumentChunk
 
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
@@ -38,4 +41,38 @@ def vector_health_check():
     return {
         "status": "ok" if value == "vector" else "error",
         "extension": value,
+    }
+
+@app.post("/documents/test")
+def create_test_document(db: Session = Depends(get_db)):
+    document = Document(
+        filename="sample-policy.txt",
+        content_type="text/plain",
+        source="test-seed",
+    )
+
+    db.add(document)
+    db.flush()
+
+    chunks = [
+        DocumentChunk(
+            document_id=document.id,
+            chunk_index=0,
+            content="This is a sample access policy.",
+        ),
+        DocumentChunk(
+            document_id=document.id,
+            chunk_index=1,
+            content="Only authorized users may view restricted documents.",
+        ),
+    ]
+
+    db.add_all(chunks)
+    db.commit()
+    db.refresh(document)
+
+    return {
+        "status": "ok",
+        "document_id": document.id,
+        "chunks_created": len(chunks),
     }
