@@ -246,3 +246,43 @@ def ask_vector_test(request: AskRequest, db: Session = Depends(get_db)):
             for chunk in results
         ],
     }
+
+@app.post("/ask/vector")
+def ask_vector(request: AskRequest, db: Session = Depends(get_db)):
+    question = request.question.strip()
+
+    if not question:
+        raise HTTPException(status_code=400, detail="Question cannot be empty")
+
+    query_embedding = embed_text(question)
+
+    results = (
+        db.query(DocumentChunk)
+        .filter(DocumentChunk.embedding.is_not(None))
+        .order_by(DocumentChunk.embedding.l2_distance(query_embedding))
+        .limit(3)
+        .all()
+    )
+
+    if not results:
+        return {
+            "question": question,
+            "answer": "No embedded chunks found.",
+            "sources": [],
+        }
+
+    top_chunk = results[0]
+
+    return {
+        "question": question,
+        "answer": top_chunk.content,
+        "sources": [
+            {
+                "document_id": chunk.document_id,
+                "chunk_id": chunk.id,
+                "chunk_index": chunk.chunk_index,
+                "content": chunk.content,
+            }
+            for chunk in results
+        ],
+    }
