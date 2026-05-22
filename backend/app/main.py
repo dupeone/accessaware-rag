@@ -6,16 +6,13 @@ from pydantic import BaseModel
 from app.db.session import engine, get_db
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
-
+from app.services.embeddings import embed_text
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
 
 
 class AskRequest(BaseModel):
     question: str
-
-def make_fake_embedding(seed: float) -> list[float]:
-    return [seed] * 1536
 
 
 @app.get("/health")
@@ -205,10 +202,7 @@ def add_test_embeddings(db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="No chunks found")
 
     for chunk in chunks:
-        if chunk.chunk_index == 0:
-            chunk.embedding = make_fake_embedding(0.1)
-        else:
-            chunk.embedding = make_fake_embedding(0.9)
+        chunk.embedding = embed_text(chunk.content)
 
     db.commit()
 
@@ -218,8 +212,9 @@ def add_test_embeddings(db: Session = Depends(get_db)):
     }
 
 @app.post("/ask/vector-test")
-def ask_vector_test(db: Session = Depends(get_db)):
-    query_embedding = make_fake_embedding(0.9)
+def ask_vector_test(request: AskRequest, db: Session = Depends(get_db)):
+    query_embedding = embed_text(request.question)
+
 
     results = (
         db.query(DocumentChunk)
