@@ -14,6 +14,9 @@ app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for 
 class AskRequest(BaseModel):
     question: str
 
+def make_fake_embedding(seed: float) -> list[float]:
+    return [seed] * 1536
+
 
 @app.get("/health")
 def health_check():
@@ -186,5 +189,65 @@ def ask_question(request: AskRequest, db: Session = Depends(get_db)):
                 "content": match["chunk"].content,
             }
             for match in top_matches
+        ],
+    }
+
+
+@app.post("/documents/test/embeddings")
+def add_test_embeddings(db: Session = Depends(get_db)):
+    chunks = (
+        db.query(DocumentChunk)
+        .order_by(DocumentChunk.document_id, DocumentChunk.chunk_index)
+        .all()
+    )
+
+    if not chunks:
+        raise HTTPException(status_code=404, detail="No chunks found")
+
+    for chunk in chunks:
+        if chunk.chunk_index == 0:
+            chunk.embedding = make_fake_embedding(0.1)
+        else:
+            chunk.embedding = make_fake_embedding(0.9)
+
+    db.commit()
+
+    return {
+        "status": "ok",
+        "chunks_updated": len(chunks),
+    }
+
+@app.post("/ask/vector-test")
+def ask_vector_test(db: Session = Depends(get_db)):
+    query_embedding = make_fake_embedding(0.9)
+
+    results = (
+        db.query(DocumentChunk)
+        .filter(DocumentChunk.embedding.is_not(None))
+        .order_by(DocumentChunk.embedding.l2_distance(query_embedding))
+        .limit(3)
+        .all()
+    )
+
+    if not results:
+        return {
+            "status": "ok",
+            "answer": "No embedded chunks found.",
+            "sources": [],
+        }
+
+    top_chunk = results[0]
+
+    return {
+        "status": "ok",
+        "answer": top_chunk.content,
+        "sources": [
+            {
+                "document_id": chunk.document_id,
+                "chunk_id": chunk.id,
+                "chunk_index": chunk.chunk_index,
+                "content": chunk.content,
+            }
+            for chunk in results
         ],
     }
