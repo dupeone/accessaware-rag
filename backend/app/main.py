@@ -1,6 +1,7 @@
 from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from pydantic import BaseModel
 
 from app.db.session import engine, get_db
 from app.models.document import Document
@@ -8,6 +9,11 @@ from app.models.document_chunk import DocumentChunk
 
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
+
+
+class AskRequest(BaseModel):
+    question: str
+
 
 @app.get("/health")
 def health_check():
@@ -108,5 +114,67 @@ def get_document(document_id: int, db: Session = Depends(get_db)):
                 "content": chunk.content,
             }
             for chunk in chunks
+        ],
+    }
+
+
+
+@app.post("/ask")
+def ask_question(request: AskRequest, db: Session = Depends(get_db)):
+    question = request.question.strip()
+
+    if not question:
+        raise HTTPException(status_code=400, detail="Question cannot be empty")
+
+    chunks = (
+        db.query(DocumentChunk)
+        .order_by(DocumentChunk.document_id, DocumentChunk.chunk_index)
+        .all()
+    )
+
+    question_words = {
+        word.lower().strip(".,?!:;\"'")
+        for word in question.split()
+        if len(word.strip(".,?!:;\"'")) >= 4
+    }
+
+    scored_chunks = []
+
+    for chunk in chunks:
+        content_lower = chunk.content.lower()
+
+        score = sum(
+            1
+            for word in question_words
+            if word in content_lower
+        )
+
+        if score > 0:
+            scored_chunks.append((score, chunk))
+
+    scored_chunks.sort(key=lambda item: item[0], reverse=True)
+
+    top_chunks = [chunk for score, chunk in scored_chunks[:3]]
+
+    if not top_chunks:
+        return {
+            "question": question,
+            "answer": "I could not find a relevant chunk in the indexed documents.",
+            "sources": [],
+        }
+
+    answer = top_chunks[0].content
+
+    return {
+        "question": question,
+        "answer": answer,
+        "sources": [
+            {
+                "document_id": chunk.document_id,
+                "chunk_id": chunk.id,
+                "chunk_index": chunk.chunk_index,
+                "content": chunk.content,
+            }
+            for chunk in top_chunks
         ],
     }
