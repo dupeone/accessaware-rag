@@ -143,38 +143,48 @@ def ask_question(request: AskRequest, db: Session = Depends(get_db)):
     for chunk in chunks:
         content_lower = chunk.content.lower()
 
-        score = sum(
-            1
+        matched_words = sorted(
+            word
             for word in question_words
             if word in content_lower
         )
 
+        score = len(matched_words)
+
         if score > 0:
-            scored_chunks.append((score, chunk))
+            scored_chunks.append(
+                {
+                    "score": score,
+                    "matched_words": matched_words,
+                    "chunk": chunk,
+                }
+            )
 
-    scored_chunks.sort(key=lambda item: item[0], reverse=True)
+    scored_chunks.sort(key=lambda item: item["score"], reverse=True)
 
-    top_chunks = [chunk for score, chunk in scored_chunks[:3]]
+    top_matches = scored_chunks[:3]
 
-    if not top_chunks:
+    if not top_matches:
         return {
             "question": question,
             "answer": "I could not find a relevant chunk in the indexed documents.",
             "sources": [],
         }
 
-    answer = top_chunks[0].content
+    answer = top_matches[0]["chunk"].content
 
     return {
         "question": question,
         "answer": answer,
         "sources": [
             {
-                "document_id": chunk.document_id,
-                "chunk_id": chunk.id,
-                "chunk_index": chunk.chunk_index,
-                "content": chunk.content,
+                "document_id": match["chunk"].document_id,
+                "chunk_id": match["chunk"].id,
+                "chunk_index": match["chunk"].chunk_index,
+                "score": match["score"],
+                "matched_words": match["matched_words"],
+                "content": match["chunk"].content,
             }
-            for chunk in top_chunks
+            for match in top_matches
         ],
     }
