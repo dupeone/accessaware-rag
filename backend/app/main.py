@@ -13,11 +13,10 @@ from app.services.chunking import chunk_text
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
 
-
 class AskRequest(BaseModel):
     question: str
     source: str | None = None
-
+    classification_level: str | None = None
 
 @app.get("/health")
 def health_check():
@@ -373,6 +372,24 @@ def ask_vector(request: AskRequest, db: Session = Depends(get_db)):
             raise HTTPException(status_code=400, detail="Source cannot be empty")
 
         query = query.filter(Document.source == source)
+
+    if request.classification_level is not None:
+        classification_level = request.classification_level.strip().lower()
+
+        allowed_classification_levels = {
+            "public",
+            "internal",
+            "restricted",
+            "confidential",
+        }
+
+        if classification_level not in allowed_classification_levels:
+            raise HTTPException(
+                status_code=400,
+                detail="classification_level must be one of: public, internal, restricted, confidential",
+            )
+
+        query = query.filter(Document.classification_level == classification_level)
 
     results = (
         query
