@@ -1,7 +1,22 @@
+import os
+
+from openai import OpenAI
+
+
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
+
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+
 def embed_text(text: str) -> list[float]:
-    normalized = text.lower()
+    cleaned = text.strip()
 
-    if "authorized" in normalized or "restricted" in normalized:
-        return [0.9] * 1536
+    if not cleaned:
+        raise ValueError("Text cannot be empty")
 
-    return [0.1] * 1536
+    response = client.embeddings.create(
+        model=EMBEDDING_MODEL,
+        input=cleaned,
+    )
+
+    return response.data[0].embedding

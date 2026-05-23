@@ -6,7 +6,9 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - DATABASE_URL=postgresql+psycopg://accessaware:accessaware@db:5432/accessaware      
+      - DATABASE_URL=postgresql+psycopg://accessaware:accessaware@db:5432/accessaware
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - EMBEDDING_MODEL=text-embedding-3-small
     volumes:
       - ./backend/app:/app/app
 
