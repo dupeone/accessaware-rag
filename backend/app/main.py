@@ -1,6 +1,6 @@
 import hashlib
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
@@ -91,11 +91,27 @@ def create_test_document(db: Session = Depends(get_db)):
 @app.post("/documents/upload")
 async def upload_document(
     file: UploadFile = File(...),
+    classification_level: str = Form("internal"),
     db: Session = Depends(get_db),
 ):
     if file.content_type != "text/plain":
         raise HTTPException(status_code=400, detail="Only text/plain .txt files are supported right now",)
     
+    classification_level = classification_level.strip().lower()
+
+    allowed_classification_levels = {
+        "public",
+        "internal",
+        "restricted",
+        "confidential",
+    }
+
+    if classification_level not in allowed_classification_levels:
+        raise HTTPException(
+            status_code=400,
+            detail="classification_level must be one of: public, internal, restricted, confidential",
+        )
+
     file_bytes = await file.read()
 
     if not file_bytes:
@@ -118,6 +134,7 @@ async def upload_document(
         filename=file.filename or "uploaded.txt",
         content_type=file.content_type,
         source="upload",
+        classification_level=classification_level,
         sha256_hash=hashlib.sha256(file_bytes).hexdigest(),
     )
 
@@ -145,6 +162,7 @@ async def upload_document(
         "document_id": document.id,
         "filename": document.filename,
         "content_type": document.content_type,
+        "classification_level": document.classification_level,
         "sha256_hash": document.sha256_hash,
         "chunks_created": len(document_chunks),
     } 
