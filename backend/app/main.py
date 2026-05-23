@@ -1,4 +1,6 @@
-from fastapi import Depends, FastAPI, HTTPException
+import hashlib
+
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
@@ -7,6 +9,7 @@ from app.db.session import engine, get_db
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.services.embeddings import embed_text
+from app.services.chunking import chunk_text
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
 
@@ -82,6 +85,69 @@ def create_test_document(db: Session = Depends(get_db)):
         "document_id": document.id,
         "chunks_created": len(chunks),
     }
+
+
+@app.post("/documents/upload")
+async def upload_document(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    if file.content_type != "text/plain":
+        raise HTTPException(status_code=400, detail="Only text/plain .txt files are supported right now",)
+    
+    file_bytes = await file.read()
+
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+
+    try:
+        text_content = file_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded file must be valid UTF-8 text",
+        )
+
+    chunks = chunk_text(text_content)
+
+    if not chunks:
+        raise HTTPException(status_code=400, detail="No text chunks were created")
+
+    document = Document(
+        filename=file.filename or "uploaded.txt",
+        content_type=file.content_type,
+        source="upload",
+        sha256_hash=hashlib.sha256(file_bytes).hexdigest(),
+    )
+
+    db.add(document)
+    db.flush()
+
+    document_chunks = []
+
+    for index, chunk_content in enumerate(chunks):
+        document_chunks.append(
+            DocumentChunk(
+                document_id=document.id,
+                chunk_index=index,
+                content=chunk_content,
+                embedding=embed_text(chunk_content),
+            )
+        )
+
+    db.add_all(document_chunks)
+    db.commit()
+    db.refresh(document)
+
+    return {
+        "status": "ok",
+        "document_id": document.id,
+        "filename": document.filename,
+        "content_type": document.content_type,
+        "sha256_hash": document.sha256_hash,
+        "chunks_created": len(document_chunks),
+    } 
+
 
 
 @app.get("/documents/{document_id}")
