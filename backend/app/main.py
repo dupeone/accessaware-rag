@@ -16,6 +16,7 @@ app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for 
 
 class AskRequest(BaseModel):
     question: str
+    source: str | None = None
 
 
 @app.get("/health")
@@ -340,9 +341,22 @@ def ask_vector(request: AskRequest, db: Session = Depends(get_db)):
 
     query_embedding = embed_text(question)
 
-    results = (
+    query = (
         db.query(DocumentChunk)
+        .join(Document, DocumentChunk.document_id == Document.id)
         .filter(DocumentChunk.embedding.is_not(None))
+    )
+
+    if request.source is not None:
+        source = request.source.strip()
+
+        if not source:
+            raise HTTPException(status_code=400, detail="Source cannot be empty")
+
+        query = query.filter(Document.source == source)
+
+    results = (
+        query
         .order_by(DocumentChunk.embedding.l2_distance(query_embedding))
         .limit(3)
         .all()
