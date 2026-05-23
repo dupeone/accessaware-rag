@@ -183,7 +183,25 @@ def get_document(document_id: int, db: Session = Depends(get_db)):
         ],
     }
 
+@app.delete("/documents/{document_id}")
+def delete_document(document_id: int, db: Session = Depends(get_db)):
+    document = (
+        db.query(Document)
+        .filter(Document.id == document_id)
+        .first()
+    )
 
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    db.delete(document)
+    db.commit()
+
+    return {
+        "status": "ok",
+        "document_id": document_id,
+        "deleted": True,
+    }
 
 @app.post("/ask")
 def ask_question(request: AskRequest, db: Session = Depends(get_db)):
