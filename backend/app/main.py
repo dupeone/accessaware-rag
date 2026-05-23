@@ -174,6 +174,7 @@ def get_document(document_id: int, db: Session = Depends(get_db)):
         "filename": document.filename,
         "content_type": document.content_type,
         "source": document.source,
+        "classification_level": document.classification_level,
         "chunks": [
             {
                 "id": chunk.id,

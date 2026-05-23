@@ -17,6 +17,14 @@ class Document(Base):
 
     source: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
+    classification_level: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="internal",
+        server_default="internal",
+        index=True,
+    )
+
     sha256_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     created_at: Mapped[datetime] = mapped_column(
