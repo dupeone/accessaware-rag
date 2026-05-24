@@ -1,6 +1,6 @@
 import hashlib
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from app.db.session import engine, get_db
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
+from app.models.user import User
 from app.services.embeddings import embed_text
 from app.services.chunking import chunk_text
 
@@ -17,6 +18,52 @@ class AskRequest(BaseModel):
     question: str
     source: str | None = None
     classification_level: str | None = None
+
+CLASSIFICATION_ORDER = [
+    "public",
+    "internal",
+    "restricted",
+    "confidential",
+]
+
+
+def get_allowed_classifications(clearance_level: str) -> list[str]:
+    clearance_level = clearance_level.strip().lower()
+
+    if clearance_level not in CLASSIFICATION_ORDER:
+        raise HTTPException(
+            status_code=403,
+            detail="User has invalid clearance level",
+        )
+
+    clearance_index = CLASSIFICATION_ORDER.index(clearance_level)
+
+    return CLASSIFICATION_ORDER[: clearance_index + 1]
+
+
+def get_current_user(
+    x_user_email: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> User:
+    if x_user_email is None or not x_user_email.strip():
+        raise HTTPException(
+            status_code=401,
+            detail="Missing X-User-Email header",
+        )
+
+    user = (
+        db.query(User)
+        .filter(User.email == x_user_email.strip().lower())
+        .first()
+    )
+
+    if user is None:
+        raise HTTPException(status_code=401, detail="User not found")
+
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="User is inactive")
+
+    return user
 
 @app.get("/health")
 def health_check():
@@ -351,7 +398,11 @@ def ask_vector_test(request: AskRequest, db: Session = Depends(get_db)):
     }
 
 @app.post("/ask/vector")
-def ask_vector(request: AskRequest, db: Session = Depends(get_db)):
+def ask_vector(
+    request: AskRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     question = request.question.strip()
 
     if not question:
@@ -373,23 +424,9 @@ def ask_vector(request: AskRequest, db: Session = Depends(get_db)):
 
         query = query.filter(Document.source == source)
 
-    if request.classification_level is not None:
-        classification_level = request.classification_level.strip().lower()
+    allowed_classifications = get_allowed_classifications(current_user.clearance_level)
 
-        allowed_classification_levels = {
-            "public",
-            "internal",
-            "restricted",
-            "confidential",
-        }
-
-        if classification_level not in allowed_classification_levels:
-            raise HTTPException(
-                status_code=400,
-                detail="classification_level must be one of: public, internal, restricted, confidential",
-            )
-
-        query = query.filter(Document.classification_level == classification_level)
+    query = query.filter(Document.classification_level.in_(allowed_classifications))
 
     results = (
         query
@@ -401,6 +438,11 @@ def ask_vector(request: AskRequest, db: Session = Depends(get_db)):
     if not results:
         return {
             "question": question,
+            "user": {
+                "email": current_user.email,
+                "clearance_level": current_user.clearance_level,
+                "allowed_classifications": allowed_classifications,
+            },
             "answer": "No embedded chunks found.",
             "sources": [],
         }
@@ -409,6 +451,11 @@ def ask_vector(request: AskRequest, db: Session = Depends(get_db)):
 
     return {
         "question": question,
+        "user": {
+            "email": current_user.email,
+            "clearance_level": current_user.clearance_level,
+            "allowed_classifications": allowed_classifications,
+        },
         "answer": top_chunk.content,
         "sources": [
             {
