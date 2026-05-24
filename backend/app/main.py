@@ -300,7 +300,7 @@ def list_documents(
     }
 
 @app.get("/documents/{document_id}")
-def get_document(document_id: int, db: Session = Depends(get_db)):
+def get_document(document_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     document = (
         db.query(Document)
         .filter(Document.id == document_id)
@@ -310,11 +310,35 @@ def get_document(document_id: int, db: Session = Depends(get_db)):
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
+    allowed_classifications = get_allowed_classifications(current_user.clearance_level)
+
+    if document.classification_level not in allowed_classifications:
+        raise HTTPException(
+            status_code=403,
+            detail="User is not allowed to view this document",
+        )
+
     chunks = (
         db.query(DocumentChunk)
         .filter(DocumentChunk.document_id == document.id)
         .order_by(DocumentChunk.chunk_index)
         .all()
+    )
+
+    write_audit_event(
+        db,
+        AuditEventCreate(
+            event_type="DOCUMENT_VIEWED",
+            user_email=current_user.email,
+            user_id=current_user.id,
+            route="GET /documents/{document_id}",
+            details=(
+                f"document_id={document.id}; "
+                f"classification_level={document.classification_level}; "
+                f"source={document.source}; "
+                f"chunk_count={len(chunks)}"
+            ),
+        ),
     )
 
     return {
@@ -466,7 +490,7 @@ def cleanup_documents(
     }
 
 @app.delete("/documents/{document_id}")
-def delete_document(document_id: int, db: Session = Depends(get_db)):
+def delete_document(document_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     document = (
         db.query(Document)
         .filter(Document.id == document_id)
@@ -475,9 +499,33 @@ def delete_document(document_id: int, db: Session = Depends(get_db)):
 
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
+    
+    if current_user.clearance_level != "confidential":
+        raise HTTPException(
+            status_code=403,
+            detail="Only confidential users can delete documents in this prototype",
+        )
+
+    document_classification = document.classification_level
+    document_source = document.source
 
     db.delete(document)
     db.commit()
+
+    write_audit_event(
+        db,
+        AuditEventCreate(
+            event_type="DOCUMENT_DELETED",
+            user_email=current_user.email,
+            user_id=current_user.id,
+            route="DELETE /documents/{document_id}",
+            details=(
+                f"document_id={document_id}; "
+                f"classification_level={document_classification}; "
+                f"source={document_source}"
+            ),
+        ),
+    )
 
     return {
         "status": "ok",
