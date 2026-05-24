@@ -13,6 +13,7 @@ from app.services.embeddings import embed_text
 from app.services.chunking import chunk_text
 from app.services.audit import AuditEventCreate, write_audit_event
 from app.services.llm import generate_answer
+from app.services.retrieval import get_allowed_classifications, retrieve_authorized_chunks
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
 
@@ -27,20 +28,6 @@ CLASSIFICATION_ORDER = [
     "restricted",
     "confidential",
 ]
-
-
-def get_allowed_classifications(clearance_level: str) -> list[str]:
-    clearance_level = clearance_level.strip().lower()
-
-    if clearance_level not in CLASSIFICATION_ORDER:
-        raise HTTPException(
-            status_code=403,
-            detail="User has invalid clearance level",
-        )
-
-    clearance_index = CLASSIFICATION_ORDER.index(clearance_level)
-
-    return CLASSIFICATION_ORDER[: clearance_index + 1]
 
 
 def get_current_user(
@@ -703,48 +690,18 @@ def ask_vector(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    question = request.question.strip()
-
-    if not question:
-        raise HTTPException(status_code=400, detail="Question cannot be empty")
-
-    query_embedding = embed_text(question)
-
-    query = (
-        db.query(DocumentChunk, Document)
-        .join(Document, DocumentChunk.document_id == Document.id)
-        .filter(DocumentChunk.embedding.is_not(None))
+    retrieval = retrieve_authorized_chunks(
+        db=db,
+        question=request.question,
+        current_user=current_user,
+        source=request.source,
+        limit=3,
     )
 
-    if request.source is not None:
-        source = request.source.strip()
-
-        if not source:
-            raise HTTPException(status_code=400, detail="Source cannot be empty")
-
-        query = query.filter(Document.source == source)
-
-    allowed_classifications = get_allowed_classifications(current_user.clearance_level)
-
-    query = query.filter(Document.classification_level.in_(allowed_classifications))
-
-    results = (
-        query
-        .order_by(DocumentChunk.embedding.l2_distance(query_embedding))
-        .limit(3)
-        .all()
-    )
-
-    source_filter = request.source.strip() if request.source is not None else None
-
-    audit_details = (
-        f"result_count={len(results)}; "
-        f"allowed_classifications={','.join(allowed_classifications)}; "
-        f"source_filter={source_filter or 'none'}; "
-        f"source_document_ids={','.join(str(document.id) for _, document in results)}; "
-        f"source_classifications={','.join(document.classification_level for _, document in results)}; "
-        f"top_chunk_ids={','.join(str(chunk.id) for chunk, _ in results)}"
-    )
+    question = retrieval.question
+    results = retrieval.results
+    allowed_classifications = retrieval.allowed_classifications
+    audit_details = retrieval.audit_details
 
     write_audit_event(
         db,
@@ -799,48 +756,18 @@ def ask_rag(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    question = request.question.strip()
-
-    if not question:
-        raise HTTPException(status_code=400, detail="Question cannot be empty")
-
-    query_embedding = embed_text(question)
-
-    query = (
-        db.query(DocumentChunk, Document)
-        .join(Document, DocumentChunk.document_id == Document.id)
-        .filter(DocumentChunk.embedding.is_not(None))
+    retrieval = retrieve_authorized_chunks(
+        db=db,
+        question=request.question,
+        current_user=current_user,
+        source=request.source,
+        limit=3,
     )
 
-    if request.source is not None:
-        source = request.source.strip()
-
-        if not source:
-            raise HTTPException(status_code=400, detail="Source cannot be empty")
-
-        query = query.filter(Document.source == source)
-
-    allowed_classifications = get_allowed_classifications(current_user.clearance_level)
-
-    query = query.filter(Document.classification_level.in_(allowed_classifications))
-
-    results = (
-        query
-        .order_by(DocumentChunk.embedding.l2_distance(query_embedding))
-        .limit(3)
-        .all()
-    )
-
-    source_filter = request.source.strip() if request.source is not None else None
-
-    audit_details = (
-        f"result_count={len(results)}; "
-        f"allowed_classifications={','.join(allowed_classifications)}; "
-        f"source_filter={source_filter or 'none'}; "
-        f"source_document_ids={','.join(str(document.id) for _, document in results)}; "
-        f"source_classifications={','.join(document.classification_level for _, document in results)}; "
-        f"top_chunk_ids={','.join(str(chunk.id) for chunk, _ in results)}"
-    )
+    question = retrieval.question
+    results = retrieval.results
+    allowed_classifications = retrieval.allowed_classifications
+    audit_details = retrieval.audit_details
 
     if not results:
         write_audit_event(
