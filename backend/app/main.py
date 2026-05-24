@@ -313,6 +313,24 @@ def get_document(document_id: int, current_user: User = Depends(get_current_user
     allowed_classifications = get_allowed_classifications(current_user.clearance_level)
 
     if document.classification_level not in allowed_classifications:
+        write_audit_event(
+            db,
+            AuditEventCreate(
+                event_type="ACCESS_DENIED",
+                status="denied",
+                user_email=current_user.email,
+                user_id=current_user.id,
+                route="GET /documents/{document_id}",
+                details=(
+                    f"reason=document_classification_not_allowed; "
+                    f"document_id={document.id}; "
+                    f"document_classification={document.classification_level}; "
+                    f"user_clearance={current_user.clearance_level}; "
+                    f"allowed_classifications={','.join(allowed_classifications)}"
+                ),
+            ),
+        )
+
         raise HTTPException(
             status_code=403,
             detail="User is not allowed to view this document",
@@ -501,6 +519,23 @@ def delete_document(document_id: int, current_user: User = Depends(get_current_u
         raise HTTPException(status_code=404, detail="Document not found")
     
     if current_user.clearance_level != "confidential":
+        write_audit_event(
+            db,
+            AuditEventCreate(
+                event_type="ACCESS_DENIED",
+                status="denied",
+                user_email=current_user.email,
+                user_id=current_user.id,
+                route="DELETE /documents/{document_id}",
+                details=(
+                    f"reason=delete_requires_confidential_clearance; "
+                    f"document_id={document.id}; "
+                    f"document_classification={document.classification_level}; "
+                    f"user_clearance={current_user.clearance_level}"
+                ),
+            ),
+        )
+
         raise HTTPException(
             status_code=403,
             detail="Only confidential users can delete documents in this prototype",
