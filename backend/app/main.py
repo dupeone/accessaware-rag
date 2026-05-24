@@ -213,7 +213,63 @@ async def upload_document(
         "chunks_created": len(document_chunks),
     } 
 
+@app.get("/documents")
+def list_documents(
+    source: str | None = None,
+    classification_level: str | None = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Document)
 
+    allowed_classifications = get_allowed_classifications(current_user.clearance_level)
+
+    query = query.filter(Document.classification_level.in_(allowed_classifications))
+
+    if source is not None:
+        source = source.strip()
+
+        if not source:
+            raise HTTPException(status_code=400, detail="Source cannot be empty")
+
+        query = query.filter(Document.source == source)
+
+    if classification_level is not None:
+        classification_level = classification_level.strip().lower()
+
+        allowed_classification_levels = {
+            "public",
+            "internal",
+            "restricted",
+            "confidential",
+        }
+
+        if classification_level not in allowed_classification_levels:
+            raise HTTPException(
+                status_code=400,
+                detail="classification_level must be one of: public, internal, restricted, confidential",
+            )
+
+        query = query.filter(Document.classification_level == classification_level)
+
+    documents = query.order_by(Document.id).all()
+
+    return {
+        "count": len(documents),
+        "documents": [
+            {
+                "id": document.id,
+                "filename": document.filename,
+                "content_type": document.content_type,
+                "source": document.source,
+                "classification_level": document.classification_level,
+                "sha256_hash": document.sha256_hash,
+                "created_at": document.created_at,
+                "updated_at": document.updated_at,
+            }
+            for document in documents
+        ],
+    }
 
 @app.get("/documents/{document_id}")
 def get_document(document_id: int, db: Session = Depends(get_db)):
@@ -247,6 +303,93 @@ def get_document(document_id: int, db: Session = Depends(get_db)):
             }
             for chunk in chunks
         ],
+    }
+
+@app.delete("/documents/cleanup")
+def cleanup_documents(
+    source: str | None = None,
+    classification_level: str | None = None,
+    confirm: bool = False,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.clearance_level != "confidential":
+        raise HTTPException(
+            status_code=403,
+            detail="Only confidential users can run cleanup in this prototype",
+        )
+
+    if not confirm:
+        raise HTTPException(
+            status_code=400,
+            detail="Set confirm=true to cleanup matching documents",
+        )
+
+    if source is None and classification_level is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Provide source and/or classification_level so cleanup is scoped",
+        )
+
+    query = db.query(Document)
+
+    allowed_classifications = get_allowed_classifications(current_user.clearance_level)
+
+    query = query.filter(Document.classification_level.in_(allowed_classifications))
+
+    if source is not None:
+        source = source.strip()
+
+        if not source:
+            raise HTTPException(status_code=400, detail="Source cannot be empty")
+
+        query = query.filter(Document.source == source)
+
+    if classification_level is not None:
+        classification_level = classification_level.strip().lower()
+
+        allowed_classification_levels = {
+            "public",
+            "internal",
+            "restricted",
+            "confidential",
+        }
+
+        if classification_level not in allowed_classification_levels:
+            raise HTTPException(
+                status_code=400,
+                detail="classification_level must be one of: public, internal, restricted, confidential",
+            )
+
+        if classification_level not in allowed_classifications:
+            raise HTTPException(
+                status_code=403,
+                detail="User is not allowed to cleanup documents at this classification level",
+            )
+
+        query = query.filter(Document.classification_level == classification_level)
+
+    documents = query.all()
+
+    deleted_documents = [
+        {
+            "id": document.id,
+            "filename": document.filename,
+            "source": document.source,
+            "classification_level": document.classification_level,
+        }
+        for document in documents
+    ]
+
+    for document in documents:
+        db.delete(document)
+
+    db.commit()
+
+    return {
+        "status": "ok",
+        "deleted_count": len(deleted_documents),
+        "deleted_documents": deleted_documents,
     }
 
 @app.delete("/documents/{document_id}")
@@ -411,7 +554,7 @@ def ask_vector(
     query_embedding = embed_text(question)
 
     query = (
-        db.query(DocumentChunk)
+        db.query(DocumentChunk, Document)
         .join(Document, DocumentChunk.document_id == Document.id)
         .filter(DocumentChunk.embedding.is_not(None))
     )
@@ -447,7 +590,7 @@ def ask_vector(
             "sources": [],
         }
 
-    top_chunk = results[0]
+    top_chunk, top_document = results[0]
 
     return {
         "question": question,
@@ -460,10 +603,13 @@ def ask_vector(
         "sources": [
             {
                 "document_id": chunk.document_id,
+                "filename": document.filename,
+                "source": document.source,
+                "classification_level": document.classification_level,
                 "chunk_id": chunk.id,
                 "chunk_index": chunk.chunk_index,
                 "content": chunk.content,
             }
-            for chunk in results
+            for chunk, document in results
         ],
     }
