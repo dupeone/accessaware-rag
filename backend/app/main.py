@@ -341,19 +341,44 @@ def cleanup_documents(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    source_filter = source.strip() if source is not None else None
+    classification_filter = classification_level.strip().lower() if classification_level is not None else None
+
+    def audit_cleanup_blocked(reason: str) -> None:
+        write_audit_event(
+            db,
+            AuditEventCreate(
+                event_type="CLEANUP_BLOCKED",
+                status="denied",
+                user_email=current_user.email,
+                user_id=current_user.id,
+                route="DELETE /documents/cleanup",
+                details=(
+                    f"reason={reason}; "
+                    f"confirm={confirm}; "
+                    f"source_filter={source_filter or 'none'}; "
+                    f"classification_level_filter={classification_filter or 'none'}; "
+                    f"user_clearance={current_user.clearance_level}"
+                ),
+            ),
+        )
+
     if current_user.clearance_level != "confidential":
+        audit_cleanup_blocked("non_confidential_user")
         raise HTTPException(
             status_code=403,
             detail="Only confidential users can run cleanup in this prototype",
         )
 
     if not confirm:
+        audit_cleanup_blocked("missing_confirm")
         raise HTTPException(
             status_code=400,
             detail="Set confirm=true to cleanup matching documents",
         )
-
+    
     if source is None and classification_level is None:
+        audit_cleanup_blocked("missing_scope")
         raise HTTPException(
             status_code=400,
             detail="Provide source and/or classification_level so cleanup is scoped",
@@ -369,6 +394,7 @@ def cleanup_documents(
         source = source.strip()
 
         if not source:
+            audit_cleanup_blocked("empty_source")
             raise HTTPException(status_code=400, detail="Source cannot be empty")
 
         query = query.filter(Document.source == source)
@@ -384,12 +410,14 @@ def cleanup_documents(
         }
 
         if classification_level not in allowed_classification_levels:
+            audit_cleanup_blocked("invalid_classification_level")
             raise HTTPException(
                 status_code=400,
                 detail="classification_level must be one of: public, internal, restricted, confidential",
             )
 
         if classification_level not in allowed_classifications:
+            audit_cleanup_blocked("classification_not_allowed")
             raise HTTPException(
                 status_code=403,
                 detail="User is not allowed to cleanup documents at this classification level",
@@ -413,6 +441,23 @@ def cleanup_documents(
         db.delete(document)
 
     db.commit()
+
+    write_audit_event(
+        db,
+        AuditEventCreate(
+            event_type="CLEANUP_SUCCEEDED",
+            user_email=current_user.email,
+            user_id=current_user.id,
+            route="DELETE /documents/cleanup",
+            details=(
+                f"deleted_count={len(deleted_documents)}; "
+                f"deleted_document_ids={','.join(str(document['id']) for document in deleted_documents)}; "
+                f"deleted_classifications={','.join(document['classification_level'] for document in deleted_documents)}; "
+                f"source_filter={source_filter or 'none'}; "
+                f"classification_level_filter={classification_filter or 'none'}"
+            ),
+        ),
+    )
 
     return {
         "status": "ok",
