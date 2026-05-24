@@ -12,6 +12,7 @@ from app.models.user import User
 from app.services.embeddings import embed_text
 from app.services.chunking import chunk_text
 from app.services.audit import AuditEventCreate, write_audit_event
+from app.services.llm import generate_answer
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
 
@@ -789,5 +790,129 @@ def ask_vector(
                 "content": chunk.content,
             }
             for chunk, document in results
+        ],
+    }
+
+@app.post("/ask/rag")
+def ask_rag(
+    request: AskRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    question = request.question.strip()
+
+    if not question:
+        raise HTTPException(status_code=400, detail="Question cannot be empty")
+
+    query_embedding = embed_text(question)
+
+    query = (
+        db.query(DocumentChunk, Document)
+        .join(Document, DocumentChunk.document_id == Document.id)
+        .filter(DocumentChunk.embedding.is_not(None))
+    )
+
+    if request.source is not None:
+        source = request.source.strip()
+
+        if not source:
+            raise HTTPException(status_code=400, detail="Source cannot be empty")
+
+        query = query.filter(Document.source == source)
+
+    allowed_classifications = get_allowed_classifications(current_user.clearance_level)
+
+    query = query.filter(Document.classification_level.in_(allowed_classifications))
+
+    results = (
+        query
+        .order_by(DocumentChunk.embedding.l2_distance(query_embedding))
+        .limit(3)
+        .all()
+    )
+
+    source_filter = request.source.strip() if request.source is not None else None
+
+    audit_details = (
+        f"result_count={len(results)}; "
+        f"allowed_classifications={','.join(allowed_classifications)}; "
+        f"source_filter={source_filter or 'none'}; "
+        f"source_document_ids={','.join(str(document.id) for _, document in results)}; "
+        f"source_classifications={','.join(document.classification_level for _, document in results)}; "
+        f"top_chunk_ids={','.join(str(chunk.id) for chunk, _ in results)}"
+    )
+
+    if not results:
+        write_audit_event(
+            db,
+            AuditEventCreate(
+                event_type="RAG_QUESTION_ASKED",
+                user_email=current_user.email,
+                user_id=current_user.id,
+                route="POST /ask/rag",
+                details=audit_details,
+            ),
+        )
+
+        return {
+            "question": question,
+            "user": {
+                "email": current_user.email,
+                "clearance_level": current_user.clearance_level,
+                "allowed_classifications": allowed_classifications,
+            },
+            "answer": "I do not have enough authorized source material to answer that.",
+            "sources": [],
+        }
+
+    context_parts = []
+
+    for index, (chunk, document) in enumerate(results, start=1):
+        context_parts.append(
+            (
+                f"[Source {index}]\n"
+                f"Document ID: {document.id}\n"
+                f"Filename: {document.filename}\n"
+                f"Classification: {document.classification_level}\n"
+                f"Chunk ID: {chunk.id}\n"
+                f"Chunk Index: {chunk.chunk_index}\n"
+                f"Content:\n{chunk.content}"
+            )
+        )
+
+    context = "\n\n---\n\n".join(context_parts)
+
+    answer = generate_answer(question=question, context=context)
+
+    write_audit_event(
+        db,
+        AuditEventCreate(
+            event_type="RAG_QUESTION_ASKED",
+            user_email=current_user.email,
+            user_id=current_user.id,
+            route="POST /ask/rag",
+            details=audit_details,
+        ),
+    )
+
+    return {
+        "question": question,
+        "user": {
+            "email": current_user.email,
+            "clearance_level": current_user.clearance_level,
+            "allowed_classifications": allowed_classifications,
+        },
+        "answer": answer,
+        "sources": [
+            {
+                "citation": f"Source {index}",
+                "document_id": document.id,
+                "filename": document.filename,
+                "source": document.source,
+                "classification_level": document.classification_level,
+                "chunk_id": chunk.id,
+                "chunk_index": chunk.chunk_index,
+            }
+            for index, (chunk, document) in enumerate(results, start=1)
         ],
     }
