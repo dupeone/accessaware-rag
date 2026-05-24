@@ -10,7 +10,7 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - EMBEDDING_MODEL=text-embedding-3-small
     volumes:
-      - ./backend/app:/app/app
+      - ./backend:/app
 
   db:
     image: pgvector/pgvector:pg16

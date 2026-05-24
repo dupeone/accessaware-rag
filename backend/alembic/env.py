@@ -23,6 +23,8 @@ from app.core.config import settings
 from app.db.base import Base
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
+from app.models.user import User
+from app.models.audit_event import AuditEvent
 
 # Alembic needs the app's DB URL
 config.set_main_option("sqlalchemy.url", settings.database_url)
