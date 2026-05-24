@@ -589,6 +589,28 @@ def ask_vector(
         .all()
     )
 
+    source_filter = request.source.strip() if request.source is not None else None
+
+    audit_details = (
+        f"result_count={len(results)}; "
+        f"allowed_classifications={','.join(allowed_classifications)}; "
+        f"source_filter={source_filter or 'none'}; "
+        f"source_document_ids={','.join(str(document.id) for _, document in results)}; "
+        f"source_classifications={','.join(document.classification_level for _, document in results)}; "
+        f"top_chunk_ids={','.join(str(chunk.id) for chunk, _ in results)}"
+    )
+
+    write_audit_event(
+        db,
+        AuditEventCreate(
+            event_type="VECTOR_QUESTION_ASKED",
+            user_email=current_user.email,
+            user_id=current_user.id,
+            route="POST /ask/vector",
+            details=audit_details,
+        ),
+    )
+
     if not results:
         return {
             "question": question,
