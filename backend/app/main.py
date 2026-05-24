@@ -11,6 +11,7 @@ from app.models.document_chunk import DocumentChunk
 from app.models.user import User
 from app.services.embeddings import embed_text
 from app.services.chunking import chunk_text
+from app.services.audit import AuditEventCreate, write_audit_event
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
 
@@ -253,6 +254,16 @@ def list_documents(
         query = query.filter(Document.classification_level == classification_level)
 
     documents = query.order_by(Document.id).all()
+    write_audit_event(
+        db,
+        AuditEventCreate(
+            event_type="DOCUMENT_LISTED",
+            user_email=current_user.email,
+            user_id=current_user.id,
+            route="GET /documents",
+            details=f"Returned {len(documents)} documents",
+        ),
+    )
 
     return {
         "count": len(documents),
