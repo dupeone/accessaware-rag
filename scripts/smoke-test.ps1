@@ -50,6 +50,81 @@ catch {
     Fail "document listing failed: $($_.Exception.Message)"
 }
 
+# 2b. Grant-aware document listing checks
+try {
+    $internalDocs = Invoke-RestMethod `
+        -Method Get `
+        -Uri "$BaseUrl/documents?source=demo" `
+        -Headers @{ "X-User-Email" = "internal.user@example.com" }
+
+    $internalFilenames = @($internalDocs.documents | ForEach-Object { $_.filename })
+
+    if ($internalDocs.count -ne 3) {
+        Fail "Expected internal user to see 3 demo docs, got $($internalDocs.count)"
+    }
+
+    if ($internalFilenames -notcontains "Benefit_Options.txt") {
+        Fail "Expected internal user to see Benefit_Options.txt"
+    }
+
+    if ($internalFilenames -notcontains "employee_handbook.txt") {
+        Fail "Expected internal user to see employee_handbook.txt"
+    }
+
+    if ($internalFilenames -notcontains "PerksPlus.txt") {
+        Fail "Expected internal user to see PerksPlus.txt"
+    }
+
+    if ($internalFilenames -contains "Northwind_Standard_Benefits_Details.txt") {
+        Fail "Internal user should not see Northwind Standard restricted doc"
+    }
+
+    Pass "internal user sees only benefits-reviewers demo docs"
+
+    $restrictedDocs = Invoke-RestMethod `
+        -Method Get `
+        -Uri "$BaseUrl/documents?source=demo" `
+        -Headers @{ "X-User-Email" = "restricted.user@example.com" }
+
+    $restrictedFilenames = @($restrictedDocs.documents | ForEach-Object { $_.filename })
+
+    if ($restrictedDocs.count -ne 3) {
+        Fail "Expected restricted user to see 3 demo docs, got $($restrictedDocs.count)"
+    }
+
+    if ($restrictedFilenames -notcontains "role_library.txt") {
+        Fail "Expected restricted user to see role_library.txt"
+    }
+
+    if ($restrictedFilenames -notcontains "Northwind_Health_Plus_Benefits_Details.txt") {
+        Fail "Expected restricted user to see Northwind Health Plus doc"
+    }
+
+    if ($restrictedFilenames -notcontains "Northwind_Standard_Benefits_Details.txt") {
+        Fail "Expected restricted user to see Northwind Standard doc"
+    }
+
+    if ($restrictedFilenames -contains "PerksPlus.txt") {
+        Fail "Restricted user should not see PerksPlus because they are not in benefits-reviewers"
+    }
+
+    Pass "restricted user sees only northwind-reviewers demo docs"
+
+    $publicDocs = Invoke-RestMethod `
+        -Method Get `
+        -Uri "$BaseUrl/documents?source=demo" `
+        -Headers @{ "X-User-Email" = "public.user@example.com" }
+
+    if ($publicDocs.count -ne 0) {
+        Fail "Expected public user to see 0 demo docs, got $($publicDocs.count)"
+    }
+
+    Pass "public user sees no demo docs"
+}
+catch {
+    Fail "grant-aware document listing checks failed: $($_.Exception.Message)"
+}
+
 # 3. Internal user can answer PerksPlus from demo corpus
 try {
     $result = Invoke-JsonPost `
