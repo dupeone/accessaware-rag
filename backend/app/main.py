@@ -720,7 +720,7 @@ def ask_vector(
                 f"{audit_details}; "
                 f"provider=openai; "
                 f"embedding_model={EMBEDDING_MODEL}; "
-                f"retrieval_limit=3"
+                f"seed_limit=3; final_context_limit=6"
             ),
         ),
     )
@@ -793,7 +793,7 @@ def ask_rag(
                     f"provider=openai; "
                     f"embedding_model={EMBEDDING_MODEL}; "
                     f"answer_model={CHAT_MODEL}; "
-                    f"retrieval_limit=3"
+                    f"seed_limit=3; final_context_limit=6"
                 ),
             ),
         )
@@ -840,7 +840,7 @@ def ask_rag(
                 f"provider=openai; "
                 f"embedding_model={EMBEDDING_MODEL}; "
                 f"answer_model={CHAT_MODEL}; "
-                f"retrieval_limit=3"
+                f"seed_limit=3; final_context_limit=6"
             ),
         ),
     )

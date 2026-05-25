@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import re
 from typing import Optional
 
 from fastapi import HTTPException
@@ -38,6 +39,71 @@ def get_allowed_classifications(clearance_level: str) -> list[str]:
 
     return CLASSIFICATION_ORDER[: clearance_index + 1]
 
+def get_question_terms(question: str) -> list[str]:
+    terms = re.findall(r"[a-zA-Z0-9$]+", question.lower())
+
+    stop_words = {
+        "what",
+        "which",
+        "when",
+        "where",
+        "who",
+        "why",
+        "how",
+        "the",
+        "for",
+        "and",
+        "are",
+        "is",
+        "does",
+        "with",
+        "from",
+        "that",
+        "this",
+    }
+
+    return [
+        term
+        for term in terms
+        if len(term) >= 3 and term not in stop_words
+    ]
+
+
+def rerank_score(question: str, chunk: DocumentChunk, document: Document) -> int:
+    question_lower = question.lower()
+    content_lower = chunk.content.lower()
+    filename_lower = document.filename.lower()
+
+    terms = get_question_terms(question)
+
+    score = 0
+
+    for term in terms:
+        if term in content_lower:
+            score += 3
+
+        if term in filename_lower:
+            score += 1
+
+    money_question_terms = [
+        "cost",
+        "costs",
+        "deductible",
+        "copay",
+        "copayment",
+        "coinsurance",
+        "premium",
+        "maximum",
+    ]
+
+    if any(term in question_lower for term in money_question_terms):
+        if re.search(r"\$[0-9]", chunk.content):
+            score += 8
+
+    if "deductible" in question_lower and "deductible" in content_lower:
+        score += 8
+
+    return score
 
 def retrieve_authorized_chunks(
     db: Session,
@@ -71,12 +137,49 @@ def retrieve_authorized_chunks(
 
     query = query.filter(Document.classification_level.in_(allowed_classifications))
 
-    results = (
+    seed_results = (
         query
         .order_by(DocumentChunk.embedding.l2_distance(query_embedding))
         .limit(limit)
         .all()
     )
+
+    expanded_results_by_id: dict[int, tuple[DocumentChunk, Document]] = {
+        chunk.id: (chunk, document)
+        for chunk, document in seed_results
+    }
+
+    for chunk, document in seed_results:
+        neighbor_results = (
+            db.query(DocumentChunk, Document)
+            .join(Document, DocumentChunk.document_id == Document.id)
+            .filter(Document.id == document.id)
+            .filter(
+                DocumentChunk.chunk_index.between(
+                    chunk.chunk_index - 1,
+                    chunk.chunk_index + 1,
+                )
+            )
+            .filter(Document.classification_level.in_(allowed_classifications))
+        )
+
+        if source_filter is not None:
+            neighbor_results = neighbor_results.filter(Document.source == source_filter)
+
+        for neighbor_chunk, neighbor_document in neighbor_results.all():
+            expanded_results_by_id[neighbor_chunk.id] = (
+                neighbor_chunk,
+                neighbor_document,
+            )
+
+    results = sorted(
+        expanded_results_by_id.values(),
+        key=lambda result: (
+            rerank_score(cleaned_question, result[0], result[1]),
+            -abs(result[0].chunk_index),
+        ),
+        reverse=True,
+    )[: max(limit, 6)]
 
     audit_details = (
         f"result_count={len(results)}; "
