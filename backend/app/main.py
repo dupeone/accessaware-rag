@@ -1,11 +1,12 @@
 import hashlib
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from app.db.session import engine, get_db
+from app.models.audit_event import AuditEvent
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.user import User
@@ -290,6 +291,70 @@ def list_documents(
                 "updated_at": document.updated_at,
             }
             for document in documents
+        ],
+    }
+
+@app.get("/audit-events")
+def list_audit_events(
+    limit: int = Query(20, ge=1, le=100),
+    event_type: str | None = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.clearance_level != "confidential":
+        write_audit_event(
+            db,
+            AuditEventCreate(
+                event_type="AUDIT_EVENTS_ACCESS_DENIED",
+                status="denied",
+                user_email=current_user.email,
+                user_id=current_user.id,
+                route="GET /audit-events",
+                details=(
+                    f"reason=non_confidential_user; "
+                    f"user_clearance={current_user.clearance_level}; "
+                    f"requested_event_type={event_type or 'none'}; "
+                    f"requested_limit={limit}"
+                ),
+            ),
+        )
+
+        raise HTTPException(
+            status_code=403,
+            detail="Only confidential users can view audit events in this prototype",
+        )
+
+    query = db.query(AuditEvent)
+
+    if event_type is not None:
+        event_type = event_type.strip()
+
+        if not event_type:
+            raise HTTPException(status_code=400, detail="event_type cannot be empty")
+
+        query = query.filter(AuditEvent.event_type == event_type)
+
+    audit_events = (
+        query
+        .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
+        .limit(limit)
+        .all()
+    )
+
+    return {
+        "count": len(audit_events),
+        "audit_events": [
+            {
+                "id": audit_event.id,
+                "event_type": audit_event.event_type,
+                "user_email": audit_event.user_email,
+                "user_id": audit_event.user_id,
+                "route": audit_event.route,
+                "status": audit_event.status,
+                "details": audit_event.details,
+                "created_at": audit_event.created_at,
+            }
+            for audit_event in audit_events
         ],
     }
 
