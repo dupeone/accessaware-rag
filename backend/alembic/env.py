@@ -25,6 +25,9 @@ from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.user import User
 from app.models.audit_event import AuditEvent
+from app.models.group import Group
+from app.models.user_group import UserGroup
+from app.models.document_access_grant import DocumentAccessGrant
 
 # Alembic needs the app's DB URL
 config.set_main_option("sqlalchemy.url", settings.database_url)
