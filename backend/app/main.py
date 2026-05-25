@@ -1,22 +1,21 @@
 import hashlib
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
-from sqlalchemy import or_, text
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from app.db.session import engine, get_db
 from app.models.audit_event import AuditEvent
 from app.models.document import Document
-from app.models.document_access_grant import DocumentAccessGrant
 from app.models.document_chunk import DocumentChunk
 from app.models.user import User
-from app.models.user_group import UserGroup
+from app.services.access_control import apply_document_access_filters, get_allowed_classifications
 from app.services.embeddings import embed_text, EMBEDDING_MODEL
 from app.services.chunking import chunk_text
 from app.services.audit import AuditEventCreate, write_audit_event
 from app.services.llm import CHAT_MODEL, generate_answer
-from app.services.retrieval import get_allowed_classifications, retrieve_authorized_chunks
+from app.services.retrieval import retrieve_authorized_chunks
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
 
@@ -56,48 +55,6 @@ def get_current_user(
         raise HTTPException(status_code=403, detail="User is inactive")
 
     return user
-
-def get_user_group_ids(db: Session, user: User) -> list[int]:
-    user_groups = (
-        db.query(UserGroup)
-        .filter(UserGroup.user_id == user.id)
-        .all()
-    )
-
-    return [user_group.group_id for user_group in user_groups]
-
-
-def apply_document_access_filters(query, db: Session, current_user: User):
-    allowed_classifications = get_allowed_classifications(current_user.clearance_level)
-
-    query = query.filter(Document.classification_level.in_(allowed_classifications))
-
-    if current_user.clearance_level == "confidential":
-        return query, allowed_classifications
-
-    user_group_ids = get_user_group_ids(db, current_user)
-
-    granted_document_ids = (
-        db.query(DocumentAccessGrant.document_id)
-        .filter(
-            DocumentAccessGrant.grant_type == "read",
-            or_(
-                DocumentAccessGrant.user_id == current_user.id,
-                DocumentAccessGrant.group_id.in_(user_group_ids),
-            ),
-        )
-    )
-
-    restricted_by_grants_document_ids = db.query(DocumentAccessGrant.document_id)
-
-    query = query.filter(
-        or_(
-            ~Document.id.in_(restricted_by_grants_document_ids),
-            Document.id.in_(granted_document_ids),
-        )
-    )
-
-    return query, allowed_classifications
 
 @app.get("/health")
 def health_check():
