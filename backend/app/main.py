@@ -9,10 +9,10 @@ from app.db.session import engine, get_db
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.user import User
-from app.services.embeddings import embed_text
+from app.services.embeddings import embed_text, EMBEDDING_MODEL
 from app.services.chunking import chunk_text
 from app.services.audit import AuditEventCreate, write_audit_event
-from app.services.llm import generate_answer
+from app.services.llm import CHAT_MODEL, generate_answer
 from app.services.retrieval import get_allowed_classifications, retrieve_authorized_chunks
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
@@ -710,7 +710,12 @@ def ask_vector(
             user_email=current_user.email,
             user_id=current_user.id,
             route="POST /ask/vector",
-            details=audit_details,
+            details=(
+                f"{audit_details}; "
+                f"provider=openai; "
+                f"embedding_model={EMBEDDING_MODEL}; "
+                f"retrieval_limit=3"
+            ),
         ),
     )
 
@@ -777,7 +782,13 @@ def ask_rag(
                 user_email=current_user.email,
                 user_id=current_user.id,
                 route="POST /ask/rag",
-                details=audit_details,
+                details=(
+                    f"{audit_details}; "
+                    f"provider=openai; "
+                    f"embedding_model={EMBEDDING_MODEL}; "
+                    f"answer_model={CHAT_MODEL}; "
+                    f"retrieval_limit=3"
+                ),
             ),
         )
 
@@ -818,7 +829,13 @@ def ask_rag(
             user_email=current_user.email,
             user_id=current_user.id,
             route="POST /ask/rag",
-            details=audit_details,
+            details=(
+                f"{audit_details}; "
+                f"provider=openai; "
+                f"embedding_model={EMBEDDING_MODEL}; "
+                f"answer_model={CHAT_MODEL}; "
+                f"retrieval_limit=3"
+            ),
         ),
     )
 
