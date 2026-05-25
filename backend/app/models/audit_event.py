@@ -27,4 +27,3 @@ class AuditEvent(Base):
         nullable=False,
         index=True,
     )
-    
