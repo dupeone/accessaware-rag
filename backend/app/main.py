@@ -10,7 +10,11 @@ from app.models.audit_event import AuditEvent
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.user import User
-from app.services.access_control import apply_document_access_filters, get_allowed_classifications
+from app.services.access_control import (
+    apply_document_access_filters,
+    get_access_control_audit_details,
+    get_allowed_classifications,
+)
 from app.services.embeddings import embed_text, EMBEDDING_MODEL
 from app.services.chunking import chunk_text
 from app.services.audit import AuditEventCreate, write_audit_event
@@ -276,7 +280,10 @@ def list_documents(
             user_email=current_user.email,
             user_id=current_user.id,
             route="GET /documents",
-            details=f"Returned {len(documents)} documents",
+            details=(
+                f"Returned {len(documents)} documents; "
+                f"{get_access_control_audit_details(db=db, current_user=current_user)}"
+            ),
         ),
     )
 

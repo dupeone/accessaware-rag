@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.user import User
-from app.services.access_control import apply_document_access_filters
+from app.services.access_control import apply_document_access_filters, get_access_control_audit_details
 from app.services.embeddings import embed_text
 
 
@@ -164,9 +164,14 @@ def retrieve_authorized_chunks(
         reverse=True,
     )[: max(limit, 6)]
 
+    access_control_audit_details = get_access_control_audit_details(
+        db=db,
+        current_user=current_user,
+    )
+
     audit_details = (
         f"result_count={len(results)}; "
-        f"allowed_classifications={','.join(allowed_classifications)}; "
+        f"{access_control_audit_details}; "
         f"source_filter={source_filter or 'none'}; "
         f"source_document_ids={','.join(str(document.id) for _, document in results)}; "
         f"source_classifications={','.join(document.classification_level for _, document in results)}; "

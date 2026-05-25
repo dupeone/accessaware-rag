@@ -71,3 +71,29 @@ def apply_document_access_filters(query, db: Session, current_user: User):
     )
 
     return query, allowed_classifications
+
+
+def get_access_control_audit_details(db: Session, current_user: User) -> str:
+    allowed_classifications = get_allowed_classifications(current_user.clearance_level)
+    user_group_ids = get_user_group_ids(db, current_user)
+
+    grant_filter_mode = (
+        "confidential_bypass"
+        if current_user.clearance_level == "confidential"
+        else "enforced"
+    )
+
+    user_group_ids_value = (
+        ",".join(str(group_id) for group_id in user_group_ids)
+        if user_group_ids
+        else "none"
+    )
+
+    return (
+        "access_control=classification_and_grants; "
+        "classification_filter_applied=true; "
+        "grant_filter_applied=true; "
+        f"grant_filter_mode={grant_filter_mode}; "
+        f"allowed_classifications={','.join(allowed_classifications)}; "
+        f"user_group_ids={user_group_ids_value}"
+    )
