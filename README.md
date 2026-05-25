@@ -36,22 +36,22 @@ That creates a security problem:
 
 ```text
 User asks question
-→ vector search finds relevant restricted document
-→ restricted content is sent to the model
-→ model may expose sensitive information
+-> vector search finds relevant restricted document
+-> restricted content is sent to the model
+-> model may expose sensitive information
 ```
 
 AccessAware RAG changes the retrieval flow:
 
 ```text
 User asks question
-→ identify current user
-→ determine allowed classifications
-→ filter documents/chunks by authorization
-→ rank only authorized chunks
-→ send authorized context to the answer model
-→ return answer with source metadata
-→ write safe audit event
+-> identify current user
+-> determine allowed classifications
+-> filter documents/chunks by authorization
+-> rank only authorized chunks
+-> send authorized context to the answer model
+-> return answer with source metadata
+-> write safe audit event
 ```
 
 The model should never receive unauthorized document context.
@@ -456,3 +456,4 @@ retrieval-quality improvement without weakening access control
 The main engineering lesson so far:
 
 > Secure RAG is not only about the prompt. The authorization boundary has to exist before retrieval results are sent to the model.
+
