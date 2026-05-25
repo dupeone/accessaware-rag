@@ -127,6 +127,7 @@ def create_test_document(db: Session = Depends(get_db)):
 async def upload_document(
     file: UploadFile = File(...),
     classification_level: str = Form("internal"),
+    source: str = Form("upload"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -134,6 +135,10 @@ async def upload_document(
         raise HTTPException(status_code=400, detail="Only text/plain .txt files are supported right now",)
     
     classification_level = classification_level.strip().lower()
+    source = source.strip().lower()
+
+    if not source:
+        raise HTTPException(status_code=400, detail="source cannot be empty")
 
     allowed_classification_levels = {
         "public",
@@ -169,7 +174,7 @@ async def upload_document(
     document = Document(
         filename=file.filename or "uploaded.txt",
         content_type=file.content_type,
-        source="upload",
+        source=source,
         classification_level=classification_level,
         sha256_hash=hashlib.sha256(file_bytes).hexdigest(),
     )
@@ -214,6 +219,7 @@ async def upload_document(
         "document_id": document.id,
         "filename": document.filename,
         "content_type": document.content_type,
+        "source": document.source,
         "classification_level": document.classification_level,
         "sha256_hash": document.sha256_hash,
         "chunks_created": len(document_chunks),
