@@ -15,6 +15,7 @@ from app.services.access_control import (
     get_access_control_audit_details,
     get_allowed_classifications,
 )
+from app.services.document_text import extract_document_text
 from app.services.embeddings import embed_text, EMBEDDING_MODEL
 from app.services.chunking import chunk_text, estimate_token_count
 from app.services.audit import AuditEventCreate, write_audit_event
@@ -137,9 +138,7 @@ async def upload_document(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if file.content_type != "text/plain":
-        raise HTTPException(status_code=400, detail="Only text/plain .txt files are supported right now",)
-    
+
     classification_level = classification_level.strip().lower()
     source = source.strip().lower()
 
@@ -164,13 +163,11 @@ async def upload_document(
     if not file_bytes:
         raise HTTPException(status_code=400, detail="Uploaded file is empty")
 
-    try:
-        text_content = file_bytes.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise HTTPException(
-            status_code=400,
-            detail="Uploaded file must be valid UTF-8 text",
-        )
+    text_content = extract_document_text(
+        filename=file.filename or "",
+        content_type=file.content_type,
+        file_bytes=file_bytes,
+    )
 
     chunks = chunk_text(text_content)
 
