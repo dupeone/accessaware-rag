@@ -206,5 +206,59 @@ catch {
     Fail "internal unauthorized access test failed: $($_.Exception.Message)"
 }
 
+# 6. Upload stores source and token_count
+try {
+    $uploadPath = Join-Path $PWD "smoke-token-count-test.txt"
+
+    @'
+This is a smoke test upload document.
+
+The purpose is to confirm that uploaded chunks store token_count values.
+
+Smoke Token Test has a sample deductible of $123 for testing only.
+'@ | Set-Content -Encoding UTF8 $uploadPath
+
+    $uploadResult = curl.exe -s -X POST "$BaseUrl/documents/upload" `
+        -H "X-User-Email: internal.user@example.com" `
+        -F "file=@$uploadPath" `
+        -F "source=smoke-token-count-test" `
+        -F "classification_level=internal" | ConvertFrom-Json
+
+    if ($uploadResult.source -ne "smoke-token-count-test") {
+        Fail "Expected uploaded source to be smoke-token-count-test, got $($uploadResult.source)"
+    }
+
+    $document = Invoke-RestMethod `
+        -Method Get `
+        -Uri "$BaseUrl/documents/$($uploadResult.document_id)" `
+        -Headers @{ "X-User-Email" = "internal.user@example.com" }
+
+    if ($document.source -ne "smoke-token-count-test") {
+        Fail "Expected document detail source to be smoke-token-count-test, got $($document.source)"
+    }
+
+    if ($document.chunks.Count -lt 1) {
+        Fail "Expected uploaded document to have at least one chunk"
+    }
+
+    if ($null -eq $document.chunks[0].token_count) {
+        Fail "Expected uploaded chunk token_count to be populated"
+    }
+
+    if ($document.chunks[0].token_count -le 0) {
+        Fail "Expected uploaded chunk token_count to be greater than 0"
+    }
+
+    Pass "uploaded document stores source and token_count"
+}
+catch {
+    Fail "upload token_count smoke test failed: $($_.Exception.Message)"
+}
+finally {
+    if (Test-Path $uploadPath) {
+        Remove-Item $uploadPath
+    }
+}
+
 Write-Host ""
 Write-Host "Smoke tests passed." -ForegroundColor Green
