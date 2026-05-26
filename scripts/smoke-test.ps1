@@ -260,5 +260,134 @@ finally {
     }
 }
 
+# 7. Word document upload and RAG retrieval
+try {
+    $docxPath = Join-Path $PWD "demo_docs\docx\Acme_AI_Usage_Policy.docx"
+
+    if (-not (Test-Path $docxPath)) {
+        Fail "Expected Word demo file at $docxPath"
+    }
+
+    $uploadResult = curl.exe -s -X POST "$BaseUrl/documents/upload" `
+        -H "X-User-Email: internal.user@example.com" `
+        -F "file=@$docxPath;type=application/vnd.openxmlformats-officedocument.wordprocessingml.document" `
+        -F "source=smoke-docx-demo" `
+        -F "classification_level=internal" | ConvertFrom-Json
+
+    if ($uploadResult.filename -ne "Acme_AI_Usage_Policy.docx") {
+        Fail "Expected uploaded Word filename to be Acme_AI_Usage_Policy.docx, got $($uploadResult.filename)"
+    }
+
+    if ($uploadResult.source -ne "smoke-docx-demo") {
+        Fail "Expected Word upload source to be smoke-docx-demo, got $($uploadResult.source)"
+    }
+
+    if ($uploadResult.classification_level -ne "internal") {
+        Fail "Expected Word upload classification to be internal, got $($uploadResult.classification_level)"
+    }
+
+    if ($uploadResult.chunks_created -lt 1) {
+        Fail "Expected Word upload to create at least one chunk"
+    }
+
+    $result = Invoke-JsonPost `
+        -uri "$BaseUrl/ask/rag" `
+        -headers @{ "X-User-Email" = "internal.user@example.com" } `
+        -bodyObject @{
+            question = "What data are employees prohibited from entering into public AI systems?"
+            source = "smoke-docx-demo"
+        }
+
+    $sourceFilenames = @($result.sources | ForEach-Object { $_.filename })
+
+    if ($sourceFilenames -notcontains "Acme_AI_Usage_Policy.docx") {
+        Fail "Expected Word RAG answer to cite Acme_AI_Usage_Policy.docx"
+    }
+
+    if ($result.answer -notmatch "protected health information|payroll records|access tokens|passwords") {
+        Fail "Expected Word RAG answer to include prohibited data examples"
+    }
+
+    Pass "Word document upload and RAG retrieval work"
+}
+catch {
+    Fail "Word document smoke test failed: $($_.Exception.Message)"
+}
+
+# 8. PDF upload, RAG retrieval, and restricted access enforcement
+try {
+    $pdfPath = Join-Path $PWD "demo_docs\pdf\Acme_Vendor_AI_Risk_Assessment.pdf"
+
+    if (-not (Test-Path $pdfPath)) {
+        Fail "Expected PDF demo file at $pdfPath"
+    }
+
+    $uploadResult = curl.exe -s -X POST "$BaseUrl/documents/upload" `
+        -H "X-User-Email: restricted.user@example.com" `
+        -F "file=@$pdfPath;type=application/pdf" `
+        -F "source=smoke-pdf-demo" `
+        -F "classification_level=restricted" | ConvertFrom-Json
+
+    if ($uploadResult.filename -ne "Acme_Vendor_AI_Risk_Assessment.pdf") {
+        Fail "Expected uploaded PDF filename to be Acme_Vendor_AI_Risk_Assessment.pdf, got $($uploadResult.filename)"
+    }
+
+    if ($uploadResult.source -ne "smoke-pdf-demo") {
+        Fail "Expected PDF upload source to be smoke-pdf-demo, got $($uploadResult.source)"
+    }
+
+    if ($uploadResult.classification_level -ne "restricted") {
+        Fail "Expected PDF upload classification to be restricted, got $($uploadResult.classification_level)"
+    }
+
+    if ($uploadResult.chunks_created -lt 1) {
+        Fail "Expected PDF upload to create at least one chunk"
+    }
+
+    $restrictedResult = Invoke-JsonPost `
+        -uri "$BaseUrl/ask/rag" `
+        -headers @{ "X-User-Email" = "restricted.user@example.com" } `
+        -bodyObject @{
+            question = "What is the highest residual risk in the vendor AI assessment?"
+            source = "smoke-pdf-demo"
+        }
+
+    $restrictedSourceFilenames = @($restrictedResult.sources | ForEach-Object { $_.filename })
+
+    if ($restrictedSourceFilenames -notcontains "Acme_Vendor_AI_Risk_Assessment.pdf") {
+        Fail "Expected restricted PDF RAG answer to cite Acme_Vendor_AI_Risk_Assessment.pdf"
+    }
+
+    if ($restrictedResult.answer -notmatch "prompt injection") {
+        Fail "Expected restricted PDF RAG answer to mention prompt injection"
+    }
+
+    $internalResult = Invoke-JsonPost `
+        -uri "$BaseUrl/ask/rag" `
+        -headers @{ "X-User-Email" = "internal.user@example.com" } `
+        -bodyObject @{
+            question = "What is the highest residual risk in the vendor AI assessment?"
+            source = "smoke-pdf-demo"
+        }
+
+    $internalRestrictedSources = @(
+        $internalResult.sources |
+        Where-Object { $_.classification_level -eq "restricted" }
+    )
+
+    if ($internalRestrictedSources.Count -gt 0) {
+        Fail "Internal user received restricted PDF sources"
+    }
+
+    if ($internalResult.answer -notmatch "not have enough authorized source material") {
+        Fail "Expected authorized-source fallback for internal user asking about restricted PDF"
+    }
+
+    Pass "PDF upload, RAG retrieval, and restricted access enforcement work"
+}
+catch {
+    Fail "PDF smoke test failed: $($_.Exception.Message)"
+}
+
 Write-Host ""
 Write-Host "Smoke tests passed." -ForegroundColor Green
