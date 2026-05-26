@@ -1,7 +1,12 @@
 import pytest
 
-from app.services.chunking import chunk_text
+from app.services.chunking import chunk_text, estimate_token_count
 
+
+def test_estimate_token_count_counts_words():
+    assert estimate_token_count("one two three") == 3
+    assert estimate_token_count("  one   two  ") == 2
+    assert estimate_token_count("") == 0
 
 def test_chunk_text_returns_empty_list_for_blank_text():
     assert chunk_text("") == []

@@ -16,7 +16,7 @@ from app.services.access_control import (
     get_allowed_classifications,
 )
 from app.services.embeddings import embed_text, EMBEDDING_MODEL
-from app.services.chunking import chunk_text
+from app.services.chunking import chunk_text, estimate_token_count
 from app.services.audit import AuditEventCreate, write_audit_event
 from app.services.llm import CHAT_MODEL, generate_answer
 from app.services.retrieval import retrieve_authorized_chunks
@@ -196,6 +196,7 @@ async def upload_document(
                 document_id=document.id,
                 chunk_index=index,
                 content=chunk_content,
+                token_count=estimate_token_count(chunk_content),
                 embedding=embed_text(chunk_content),
             )
         )

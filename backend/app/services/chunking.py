@@ -1,3 +1,7 @@
+def estimate_token_count(text: str) -> int:
+    return len(text.split())
+
+
 def chunk_text(text: str, chunk_size: int = 800, overlap: int = 120) -> list[str]:
     cleaned = text.strip()
 
