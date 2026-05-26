@@ -116,6 +116,28 @@ def filename_matches_question_phrase(question: str, document: Document) -> bool:
 
     return False
 
+def keyword_matches_question_terms(question: str, chunk: DocumentChunk, document: Document) -> bool:
+    content_lower = chunk.content.lower()
+    filename_lower = document.filename.lower()
+
+    terms = get_question_terms(question)
+    phrases = get_question_phrases(question)
+
+    for phrase in phrases:
+        phrase_with_underscore = phrase.replace(" ", "_")
+
+        if phrase in content_lower:
+            return True
+
+        if phrase in filename_lower or phrase_with_underscore in filename_lower:
+            return True
+
+    for term in terms:
+        if term in content_lower or term in filename_lower:
+            return True
+
+    return False
+
 def retrieve_authorized_chunks(
     db: Session,
     question: str,
@@ -157,12 +179,20 @@ def retrieve_authorized_chunks(
         .all()
     )
 
+    keyword_candidate_results = [
+        (chunk, document)
+        for chunk, document in query.all()
+        if keyword_matches_question_terms(cleaned_question, chunk, document)
+    ][: limit]
+
+    seed_and_keyword_results = seed_results + keyword_candidate_results
+
     expanded_results_by_id: dict[int, tuple[DocumentChunk, Document]] = {
         chunk.id: (chunk, document)
-        for chunk, document in seed_results
+        for chunk, document in seed_and_keyword_results
     }
 
-    for chunk, document in seed_results:
+    for chunk, document in seed_and_keyword_results:
         neighbor_results = (
             db.query(DocumentChunk, Document)
             .join(Document, DocumentChunk.document_id == Document.id)
