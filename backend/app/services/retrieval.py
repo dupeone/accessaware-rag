@@ -49,6 +49,15 @@ def get_question_terms(question: str) -> list[str]:
         if len(term) >= 3 and term not in stop_words
     ]
 
+def get_question_phrases(question: str) -> list[str]:
+    terms = get_question_terms(question)
+
+    phrases = []
+
+    for index in range(len(terms) - 1):
+        phrases.append(f"{terms[index]} {terms[index + 1]}")
+
+    return phrases
 
 def rerank_score(question: str, chunk: DocumentChunk, document: Document) -> int:
     question_lower = question.lower()
@@ -56,6 +65,7 @@ def rerank_score(question: str, chunk: DocumentChunk, document: Document) -> int
     filename_lower = document.filename.lower()
 
     terms = get_question_terms(question)
+    phrases = get_question_phrases(question)
 
     score = 0
 
@@ -65,6 +75,15 @@ def rerank_score(question: str, chunk: DocumentChunk, document: Document) -> int
 
         if term in filename_lower:
             score += 1
+
+    for phrase in phrases:
+        phrase_with_underscore = phrase.replace(" ", "_")
+
+        if phrase in content_lower:
+            score += 12
+
+        if phrase in filename_lower or phrase_with_underscore in filename_lower:
+            score += 20
 
     money_question_terms = [
         "cost",
@@ -85,6 +104,17 @@ def rerank_score(question: str, chunk: DocumentChunk, document: Document) -> int
         score += 8
 
     return score
+
+def filename_matches_question_phrase(question: str, document: Document) -> bool:
+    filename_lower = document.filename.lower()
+
+    for phrase in get_question_phrases(question):
+        phrase_with_underscore = phrase.replace(" ", "_")
+
+        if phrase in filename_lower or phrase_with_underscore in filename_lower:
+            return True
+
+    return False
 
 def retrieve_authorized_chunks(
     db: Session,
@@ -162,7 +192,16 @@ def retrieve_authorized_chunks(
             -abs(result[0].chunk_index),
         ),
         reverse=True,
-    )[: max(limit, 6)]
+    )[: limit]
+
+    matched_filename_results = [
+        result
+        for result in results
+        if filename_matches_question_phrase(cleaned_question, result[1])
+    ]
+
+    if len(matched_filename_results) >= 2:
+        results = matched_filename_results
 
     access_control_audit_details = get_access_control_audit_details(
         db=db,
