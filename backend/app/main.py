@@ -440,6 +440,7 @@ def get_document(document_id: int, current_user: User = Depends(get_current_user
                 "id": chunk.id,
                 "chunk_index": chunk.chunk_index,
                 "content": chunk.content,
+                "token_count": chunk.token_count,
             }
             for chunk in chunks
         ],
