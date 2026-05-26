@@ -1,0 +1,72 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 886 >>
+stream
+BT
+/F1 11 Tf
+72 740 Td
+14 TL
+(Acme Vendor AI Risk Assessment) Tj
+T*
+(Classification: Restricted) Tj
+T*
+(Source System: Security Review Library) Tj
+T*
+() Tj
+T*
+(Summary) Tj
+T*
+(The vendor AI platform may be used for low-risk document summarization and internal workflow prototyping.) Tj
+T*
+() Tj
+T*
+(Key Risk Finding) Tj
+T*
+(The highest residual risk is prompt injection through untrusted uploaded documents.) Tj
+T*
+() Tj
+T*
+(Required Controls) Tj
+T*
+(Teams must enforce document classification, user authorization, audit logging, and source-grounded responses.) Tj
+T*
+() Tj
+T*
+(Prohibited Data) Tj
+T*
+(Users must not upload protected health information, production credentials, private keys, or confidential board materials.) Tj
+T*
+() Tj
+T*
+(Review Decision) Tj
+T*
+(Conditional approval is granted for internal pilot use only. Production use requires security review sign-off.) Tj
+T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1248
+%%EOF
