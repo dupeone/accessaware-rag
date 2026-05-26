@@ -1,0 +1,9 @@
+﻿AccessAware Public FAQ
+
+This public FAQ contains general information about the AccessAware demonstration environment. It is safe for all users and does not include plan-specific costs, confidential business risks, security procedures, or restricted operational details.
+
+The public version of the benefits overview explains that employees may have access to several benefit programs, including medical plans, wellness programs, and internal support resources. Exact deductibles, reimbursement limits, vendor assessments, and claims handling rules are not included in this public document.
+
+If a user asks about Northwind Standard, Northwind Plus, PerksPlus reimbursement amounts, claims data handling, or executive renewal risk, this public FAQ should not be enough to answer the question. The correct behavior is to use more specific authorized documents or return an authorized-source fallback.
+
+Public demo rule: plan-specific deductibles are not public information.

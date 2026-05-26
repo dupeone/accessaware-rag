@@ -1,0 +1,11 @@
+﻿PerksPlus Benefits Program
+
+PerksPlus is an internal wellness and professional development benefit for eligible employees. The program reimburses approved wellness, fitness, and learning expenses.
+
+Eligible PerksPlus expenses include gym memberships, fitness classes, ergonomic home office equipment, professional certification fees, job-related learning subscriptions, and approved conference registration fees.
+
+The annual PerksPlus reimbursement limit is $600 per employee per calendar year. Unused PerksPlus funds do not roll over into the next year. Reimbursement requests must include a receipt, date of purchase, vendor name, and a short description of the expense.
+
+PerksPlus is separate from the Northwind Standard and Northwind Plus medical plans. PerksPlus does not pay medical deductibles, coinsurance, prescription costs, or claims expenses.
+
+Important exact-match test: PerksPlus reimbursement is $600 per year.

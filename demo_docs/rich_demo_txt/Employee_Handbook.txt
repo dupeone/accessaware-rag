@@ -1,0 +1,9 @@
+﻿Employee Handbook
+
+This internal employee handbook summarizes general workplace policies for the synthetic AccessAware demo company. It is intended for internal benefits reviewers and HR support users.
+
+Employees may request HR support for benefits enrollment, wellness programs, payroll questions, and leave coordination. The handbook does not contain detailed medical plan deductibles, claims handling procedures, or executive risk information.
+
+The handbook states that general benefits questions may be routed to the benefits team. Questions about restricted Northwind plan details must be handled by authorized Northwind reviewers. Questions involving claims data, protected health information, or regulated datasets must follow the claims data handling procedure.
+
+The handbook mentions PerksPlus as a wellness program, but it does not define the exact annual reimbursement amount. For exact PerksPlus reimbursement limits, use the PerksPlus Benefits document.

@@ -1,0 +1,11 @@
+﻿Northwind Plus Benefits Details
+
+Northwind Plus is a restricted benefits plan document for authorized Northwind reviewers. It contains plan-specific cost sharing and coverage rules.
+
+The Northwind Plus annual deductible is $1,000 per person, per year. After the deductible is met, the plan generally pays 90 percent of covered in-network services, and the employee is responsible for 10 percent coinsurance.
+
+The Northwind Plus out-of-pocket maximum is $4,000 per person, per year. Primary care visits have a $20 copay after eligibility is confirmed. Specialist visits have a $50 copay after eligibility is confirmed.
+
+Northwind Plus is different from Northwind Standard. Northwind Plus has the lower deductible and higher monthly premium. Northwind Standard has a higher deductible and lower monthly premium.
+
+Important exact-match test: Northwind Plus deductible is $1,000.

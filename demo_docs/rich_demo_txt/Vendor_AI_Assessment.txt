@@ -1,0 +1,11 @@
+﻿Vendor AI Assessment
+
+This restricted vendor assessment summarizes synthetic security and governance findings for an AI document retrieval vendor. It is intended for security reviewers.
+
+The vendor supports role-based access controls, audit logging, encryption in transit, encryption at rest, and configurable retention periods. The assessment requires additional validation of authorization-aware retrieval because vector search can expose sensitive chunks if filtering is applied too late.
+
+Required controls include identity-aware retrieval, document classification metadata, group-based grants, source citation, model provider logging, and safe audit events that do not store prompts, answers, or sensitive chunk text.
+
+The assessment notes that semantic search alone is not an access control mechanism. The application must filter authorized documents and chunks before vector ranking, keyword retrieval, neighbor expansion, reranking, and prompt construction.
+
+Important governance test: semantic similarity is not authorization.

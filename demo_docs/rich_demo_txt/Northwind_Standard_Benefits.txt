@@ -1,0 +1,11 @@
+﻿Northwind Standard Benefits Details
+
+Northwind Standard is a restricted benefits plan document for authorized Northwind reviewers. It contains plan-specific cost sharing and coverage rules.
+
+The Northwind Standard annual deductible is $2,000 per person, per year. After the deductible is met, the plan generally pays 80 percent of covered in-network services, and the employee is responsible for 20 percent coinsurance.
+
+The Northwind Standard out-of-pocket maximum is $6,500 per person, per year. Primary care visits have a $35 copay after eligibility is confirmed. Specialist visits have a $75 copay after eligibility is confirmed.
+
+Northwind Standard is different from Northwind Plus. Northwind Standard has the higher deductible and lower monthly premium. Northwind Plus has a lower deductible and higher monthly premium.
+
+Important exact-match test: Northwind Standard deductible is $2,000.

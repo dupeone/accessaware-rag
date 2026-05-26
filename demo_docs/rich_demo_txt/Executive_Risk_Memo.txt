@@ -1,0 +1,11 @@
+﻿Executive Risk Memo
+
+This confidential executive memo is for prototype administrator review only. It contains synthetic business risk information and should not be visible to public, internal, or restricted users.
+
+The memo states that Northwind renewal risk is elevated because projected plan costs increased more quickly than expected. The projected renewal risk rating is High. The memo recommends executive review before any external communication.
+
+The memo also notes that PerksPlus utilization increased during the year, but the increase is not considered a major financial risk. The primary risk remains Northwind medical plan renewal exposure.
+
+This document intentionally mentions Northwind Standard, Northwind Plus, and PerksPlus so that retrieval must respect classification and grants. Unauthorized users should not receive this memo as context.
+
+Important confidential test: Northwind renewal risk is High.

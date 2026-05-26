@@ -1,0 +1,11 @@
+﻿Claims Data Handling Procedure
+
+This restricted procedure describes synthetic claims data handling rules for the AccessAware demo environment. It is intended for authorized reviewers who work with regulated benefits and claims information.
+
+Claims datasets must be handled using least privilege access. Users may access claims data only when their role requires it and when they have been granted access to the relevant document or group. Classification clearance alone is not sufficient when document grants exist.
+
+Claims extracts must avoid unnecessary personally identifiable information. When possible, reports should use aggregation, suppression, masking, or de-identification before being shared outside the authorized review group.
+
+Claims files must not be copied into public channels, unmanaged spreadsheets, or unauthorized AI tools. Retrieval-augmented generation systems must enforce authorization before retrieval so that restricted claims content is not sent to a model for unauthorized users.
+
+Important security test: authorization must happen before retrieval.
