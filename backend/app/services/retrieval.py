@@ -150,6 +150,10 @@ def retrieve_authorized_chunks(
     if not cleaned_question:
         raise HTTPException(status_code=400, detail="Question cannot be empty")
 
+    seed_limit = max(limit, 8)
+    keyword_limit = max(limit, 8)
+    final_context_limit = limit
+
     query_embedding = embed_text(cleaned_question)
 
     query = (
@@ -175,7 +179,7 @@ def retrieve_authorized_chunks(
     seed_results = (
         query
         .order_by(DocumentChunk.embedding.l2_distance(query_embedding))
-        .limit(limit)
+        .limit(seed_limit)
         .all()
     )
 
@@ -183,7 +187,7 @@ def retrieve_authorized_chunks(
         (chunk, document)
         for chunk, document in query.all()
         if keyword_matches_question_terms(cleaned_question, chunk, document)
-    ][: limit]
+    ][:keyword_limit]
 
     seed_and_keyword_results = seed_results + keyword_candidate_results
 
@@ -222,7 +226,7 @@ def retrieve_authorized_chunks(
             -abs(result[0].chunk_index),
         ),
         reverse=True,
-    )[: limit]
+    )[:final_context_limit]
 
     matched_filename_results = [
         result
@@ -244,7 +248,10 @@ def retrieve_authorized_chunks(
         f"source_filter={source_filter or 'none'}; "
         f"source_document_ids={','.join(str(document.id) for _, document in results)}; "
         f"source_classifications={','.join(document.classification_level for _, document in results)}; "
-        f"top_chunk_ids={','.join(str(chunk.id) for chunk, _ in results)}"
+        f"top_chunk_ids={','.join(str(chunk.id) for chunk, _ in results)}; "
+        f"seed_limit={seed_limit}; "
+        f"keyword_limit={keyword_limit}; "
+        f"final_context_limit={final_context_limit}"
     )
 
     return AuthorizedRetrievalResult(
