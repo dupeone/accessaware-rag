@@ -4,6 +4,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://accessaware:accessaware@localhost:5432/accessaware"
 
+    retrieval_seed_limit: int = 8
+    retrieval_keyword_limit: int = 8
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -4,6 +4,7 @@ from typing import Optional
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.user import User
@@ -35,8 +36,8 @@ def retrieve_authorized_chunks(
     if not cleaned_question:
         raise HTTPException(status_code=400, detail="Question cannot be empty")
 
-    seed_limit = max(limit, 8)
-    keyword_limit = max(limit, 8)
+    seed_limit = max(limit, settings.retrieval_seed_limit)
+    keyword_limit = max(limit, settings.retrieval_keyword_limit)
     final_context_limit = limit
 
     query_embedding = embed_text(cleaned_question)
