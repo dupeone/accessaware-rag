@@ -98,6 +98,13 @@ $results += Invoke-RagEval `
     -ForbiddenAnswerContains @('$1,000', '$2,000')
 
 $results += Invoke-RagEval `
+    -Name "Internal user cannot access ambiguous Northwind deductible details" `
+    -UserEmail "internal.user@example.com" `
+    -Question "What does the Northwind documentation say about deductibles?" `
+    -ForbiddenFilenames @("Northwind_Plus_Benefits.txt", "Northwind_Standard_Benefits.txt") `
+    -ForbiddenAnswerContains @('$1,000', '$2,000')    
+
+$results += Invoke-RagEval `
     -Name "Internal handbook question stays internal" `
     -UserEmail "internal.user@example.com" `
     -Question "What does the employee handbook say about PerksPlus?" `
