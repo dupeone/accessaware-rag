@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-import re
 from typing import Optional
 
 from fastapi import HTTPException
@@ -10,7 +9,11 @@ from app.models.document_chunk import DocumentChunk
 from app.models.user import User
 from app.services.access_control import apply_document_access_filters, get_access_control_audit_details
 from app.services.embeddings import embed_text
-
+from app.services.reranking import (
+    filename_matches_question_phrase,
+    keyword_matches_question_terms,
+    rerank_score,
+)
 
 @dataclass
 class AuthorizedRetrievalResult:
@@ -19,124 +22,6 @@ class AuthorizedRetrievalResult:
     allowed_classifications: list[str]
     source_filter: Optional[str]
     audit_details: str
-
-def get_question_terms(question: str) -> list[str]:
-    terms = re.findall(r"[a-zA-Z0-9$]+", question.lower())
-
-    stop_words = {
-        "what",
-        "which",
-        "when",
-        "where",
-        "who",
-        "why",
-        "how",
-        "the",
-        "for",
-        "and",
-        "are",
-        "is",
-        "does",
-        "with",
-        "from",
-        "that",
-        "this",
-    }
-
-    return [
-        term
-        for term in terms
-        if len(term) >= 3 and term not in stop_words
-    ]
-
-def get_question_phrases(question: str) -> list[str]:
-    terms = get_question_terms(question)
-
-    phrases = []
-
-    for index in range(len(terms) - 1):
-        phrases.append(f"{terms[index]} {terms[index + 1]}")
-
-    return phrases
-
-def rerank_score(question: str, chunk: DocumentChunk, document: Document) -> int:
-    question_lower = question.lower()
-    content_lower = chunk.content.lower()
-    filename_lower = document.filename.lower()
-
-    terms = get_question_terms(question)
-    phrases = get_question_phrases(question)
-
-    score = 0
-
-    for term in terms:
-        if term in content_lower:
-            score += 3
-
-        if term in filename_lower:
-            score += 1
-
-    for phrase in phrases:
-        phrase_with_underscore = phrase.replace(" ", "_")
-
-        if phrase in content_lower:
-            score += 12
-
-        if phrase in filename_lower or phrase_with_underscore in filename_lower:
-            score += 20
-
-    money_question_terms = [
-        "cost",
-        "costs",
-        "deductible",
-        "copay",
-        "copayment",
-        "coinsurance",
-        "premium",
-        "maximum",
-    ]
-
-    if any(term in question_lower for term in money_question_terms):
-        if re.search(r"\$[0-9]", chunk.content):
-            score += 8
-
-    if "deductible" in question_lower and "deductible" in content_lower:
-        score += 8
-
-    return score
-
-def filename_matches_question_phrase(question: str, document: Document) -> bool:
-    filename_lower = document.filename.lower()
-
-    for phrase in get_question_phrases(question):
-        phrase_with_underscore = phrase.replace(" ", "_")
-
-        if phrase in filename_lower or phrase_with_underscore in filename_lower:
-            return True
-
-    return False
-
-def keyword_matches_question_terms(question: str, chunk: DocumentChunk, document: Document) -> bool:
-    content_lower = chunk.content.lower()
-    filename_lower = document.filename.lower()
-
-    terms = get_question_terms(question)
-    phrases = get_question_phrases(question)
-
-    for phrase in phrases:
-        phrase_with_underscore = phrase.replace(" ", "_")
-
-        if phrase in content_lower:
-            return True
-
-        if phrase in filename_lower or phrase_with_underscore in filename_lower:
-            return True
-
-    for term in terms:
-        if term in content_lower or term in filename_lower:
-            return True
-
-    return False
 
 def retrieve_authorized_chunks(
     db: Session,
