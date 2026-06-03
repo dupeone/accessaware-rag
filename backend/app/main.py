@@ -61,6 +61,30 @@ def get_current_user(
 
     return user
 
+def build_deduped_sources(results: list[tuple[DocumentChunk, Document]]) -> list[dict]:
+    sources = []
+    seen_document_ids = set()
+
+    for index, (chunk, document) in enumerate(results, start=1):
+        if document.id in seen_document_ids:
+            continue
+
+        seen_document_ids.add(document.id)
+
+        sources.append(
+            {
+                "citation": f"Source {index}",
+                "document_id": document.id,
+                "filename": document.filename,
+                "source": document.source,
+                "classification_level": document.classification_level,
+                "chunk_id": chunk.id,
+                "chunk_index": chunk.chunk_index,
+            }
+        )
+
+    return sources
+
 @app.get("/health")
 def health_check():
     return {
@@ -927,16 +951,5 @@ def ask_rag(
             "allowed_classifications": allowed_classifications,
         },
         "answer": answer,
-        "sources": [
-            {
-                "citation": f"Source {index}",
-                "document_id": document.id,
-                "filename": document.filename,
-                "source": document.source,
-                "classification_level": document.classification_level,
-                "chunk_id": chunk.id,
-                "chunk_index": chunk.chunk_index,
-            }
-            for index, (chunk, document) in enumerate(results, start=1)
-        ],
+        "sources": build_deduped_sources(results),
     }
