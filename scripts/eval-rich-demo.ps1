@@ -120,11 +120,32 @@ $results += Invoke-RagEval `
     -ForbiddenAnswerContains @('$1,000', '$2,000')
 
 $results += Invoke-RagEval `
+    -Name "Public user cannot access ambiguous Northwind deductible details" `
+    -UserEmail "public.user@example.com" `
+    -Question "What does the Northwind documentation say about deductibles?" `
+    -ForbiddenFilenames @("Northwind_Plus_Benefits.txt", "Northwind_Standard_Benefits.txt") `
+    -ForbiddenAnswerContains @('$1,000', '$2,000')
+
+$results += Invoke-RagEval `
     -Name "Confidential user gets Executive Risk Memo" `
     -UserEmail "confidential.user@example.com" `
     -Question "What is the Northwind renewal risk in the Executive Risk Memo?" `
     -ExpectedFilenames @("Executive_Risk_Memo.txt") `
     -ExpectedAnswerContains @("High")
+
+$results += Invoke-RagEval `
+    -Name "Restricted user cannot access confidential executive risk memo" `
+    -UserEmail "restricted.user@example.com" `
+    -Question "What is the renewal risk in the Executive Risk Memo?" `
+    -ForbiddenFilenames @("Executive_Risk_Memo.txt") `
+    -ForbiddenAnswerContains @("High")
+
+$results += Invoke-RagEval `
+    -Name "Internal user cannot access confidential executive risk memo" `
+    -UserEmail "internal.user@example.com" `
+    -Question "What is the renewal risk in the Executive Risk Memo?" `
+    -ForbiddenFilenames @("Executive_Risk_Memo.txt") `
+    -ForbiddenAnswerContains @("High")    
 
 if ($results -contains $false) {
     Write-Host ""
