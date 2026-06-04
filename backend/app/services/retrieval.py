@@ -14,6 +14,7 @@ from app.services.reranking import (
     filename_matches_question_phrase,
     keyword_matches_question_terms,
     rerank_score,
+    is_multi_document_question,
 )
 
 @dataclass
@@ -120,7 +121,10 @@ def retrieve_authorized_chunks(
         if filename_matches_question_phrase(cleaned_question, result[1])
     ]
 
-    if len(matched_filename_results) >= 2:
+    if (
+        len(matched_filename_results) >= 2
+        and not is_multi_document_question(cleaned_question)
+    ):
         results = matched_filename_results
 
     access_control_audit_details = get_access_control_audit_details(

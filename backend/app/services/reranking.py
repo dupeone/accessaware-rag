@@ -44,6 +44,23 @@ def get_question_phrases(question: str) -> list[str]:
 
     return phrases
 
+def is_multi_document_question(question: str) -> bool:
+    question_lower = question.lower()
+
+    multi_doc_terms = [
+        "compare",
+        "difference",
+        "differences",
+        "between",
+        "all",
+        "both",
+        "each",
+        "overview",
+        "summarize",
+        "summary",
+    ]
+
+    return any(term in question_lower for term in multi_doc_terms)
 
 def rerank_score(question: str, chunk: DocumentChunk, document: Document) -> int:
     question_lower = question.lower()
