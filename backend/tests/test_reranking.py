@@ -6,6 +6,7 @@ from app.services.reranking import (
     get_question_terms,
     keyword_matches_question_terms,
     rerank_score,
+    is_multi_document_question,
 )
 
 
@@ -96,4 +97,14 @@ def test_rerank_score_boosts_exact_filename_phrase():
     )
 
     assert matching_score > non_matching_score
+
     
+def test_is_multi_document_question_detects_broad_questions():
+    assert is_multi_document_question("Compare Northwind Standard and Northwind Plus deductibles")
+    assert is_multi_document_question("What are the differences between these plans?")
+    assert is_multi_document_question("Summarize all available benefit documents")
+
+
+def test_is_multi_document_question_ignores_specific_questions():
+    assert not is_multi_document_question("What is the Northwind Standard deductible?")
+    assert not is_multi_document_question("What is the renewal risk?")
