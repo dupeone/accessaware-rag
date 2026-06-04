@@ -90,6 +90,13 @@ $results += Invoke-RagEval `
     -ExpectedAnswerContains @('$2,000')
 
 $results += Invoke-RagEval `
+    -Name "Restricted user compares Northwind Standard and Northwind Plus deductibles" `
+    -UserEmail "restricted.user@example.com" `
+    -Question "Compare the Northwind Standard and Northwind Plus deductibles." `
+    -ExpectedFilenames @("Northwind_Plus_Benefits.txt", "Northwind_Standard_Benefits.txt") `
+    -ExpectedAnswerContains @('$1,000', '$2,000')
+
+$results += Invoke-RagEval `
     -Name "Internal user cannot access Northwind Plus deductible" `
     -UserEmail "internal.user@example.com" `
     -Question "What is the deductible for Northwind Plus?" `
