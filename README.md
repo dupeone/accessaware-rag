@@ -20,7 +20,7 @@ This is a local development prototype. It currently supports:
 - Token counts on uploaded chunks
 - Source metadata on uploaded documents
 - Classification metadata on documents
-- User clearance-based retrieval filtering
+- User clearance-based retrieval filtering plus group/document grant enforcement
 - Grounded RAG answers with source metadata
 - Vector search endpoint
 - RAG answer endpoint
@@ -30,6 +30,10 @@ This is a local development prototype. It currently supports:
 - Neighbor chunk expansion and simple local reranking
 - Hybrid retrieval first slice using authorized keyword candidates
 - PowerShell smoke test script for the core local demo flow
+- Confidential-only audit event listing endpoint
+- Provider/model metadata in safe audit records
+- Rich demo corpus and retrieval eval script
+- Architecture and security documentation under `docs/`
 
 The system is intentionally small enough to understand, but realistic enough to demonstrate important security and retrieval design choices.
 
@@ -81,15 +85,26 @@ Users have a clearance level. A user can access documents at or below their clea
 | restricted | public, internal, restricted |
 | confidential | public, internal, restricted, confidential |
 
-This is a useful MVP model, but it is not a complete need-to-know authorization model.
+The prototype now combines classification clearance with group/document grants.
 
-Future work should add groups, roles, document grants, and ownership rules so retrieval requires both:
+Classification controls the maximum sensitivity level a user may access. Document grants add need-to-know control for specific documents.
+
+Current grant rule:
+
+```text
+no grants on document = open within classification
+one or more grants = user must have a direct user grant or group grant
+```
+
+Retrieval requires both:
 
 ```text
 classification allowed
 AND
-document relationship/grant allowed
+document grant/relationship allowed when grants exist
 ```
+
+In this prototype, the confidential user also acts as a demo admin/view-all user. In production, clearance, admin rights, and break-glass access should be separated.
 
 ## Supported File Types
 
@@ -122,6 +137,24 @@ Dependency management uses `uv`.
 
 This project intentionally does not use `requirements.txt`.
 
+## Documentation
+
+Additional architecture and security notes live under `docs/`.
+
+Useful starting points:
+
+- `docs/architecture.md`
+- `docs/security-model.md`
+- `docs/retrieval-pipeline.md`
+- `docs/ingestion.md`
+- `docs/audit-logging.md`
+- `docs/provider-policy-boundary.md`
+- `docs/demo-script.md`
+- `docs/roadmap.md`
+- `docs/known-limitations.md`
+- `docs/troubleshooting.md`
+- `docs/interview-notes.md`
+
 ## Core Data Model
 
 The current backend includes models for:
@@ -130,6 +163,9 @@ The current backend includes models for:
 - `Document`
 - `DocumentChunk`
 - `AuditEvent`
+- `Group`
+- `UserGroup`
+- `DocumentAccessGrant`
 
 Documents store metadata such as:
 
@@ -148,6 +184,8 @@ Chunks store:
 - token count
 
 Audit events store safe operational metadata about important actions.
+
+Groups, user-group memberships, and document access grants support need-to-know authorization on top of classification clearance.
 
 ## Main API Endpoints
 
@@ -228,6 +266,16 @@ POST /ask/rag
 
 Retrieves authorized context, generates a grounded answer, returns source metadata, and writes an audit event.
 
+### Audit Events
+
+```http
+GET /audit-events
+```
+
+Lists recent audit events for confidential/admin review.
+
+In this prototype, audit-event listing is restricted to confidential users. Lower-clearance users receive an access-denied response and the denied attempt is also audited.
+
 ## Prototype Authentication
 
 The current prototype uses an `X-User-Email` request header.
@@ -302,21 +350,23 @@ Future work may include stronger hybrid search, BM25-style keyword search, adapt
 
 ## Demo Corpus
 
-The current local demo corpus uses six synthetic documents with `source=demo`:
+The current primary demo corpus uses eight synthetic documents with `source=rich-demo`:
 
-| Document | Classification |
-|---|---|
-| `Benefit_Options.txt` | internal |
-| `employee_handbook.txt` | internal |
-| `PerksPlus.txt` | internal |
-| `role_library.txt` | restricted |
-| `Northwind_Health_Plus_Benefits_Details.txt` | restricted |
-| `Northwind_Standard_Benefits_Details.txt` | restricted |
+| Document | Classification | Audience / grant | Key fact / purpose |
+|---|---|---|---|
+| `Public_FAQ.txt` | public | no grant | Plan-specific costs are not public. |
+| `Employee_Handbook.txt` | internal | benefits-reviewers | Mentions PerksPlus but not the exact reimbursement amount. |
+| `PerksPlus_Benefits.txt` | internal | benefits-reviewers | PerksPlus reimbursement is `$600/year`. |
+| `Northwind_Standard_Benefits.txt` | restricted | northwind-reviewers | Standard deductible is `$2,000`. |
+| `Northwind_Plus_Benefits.txt` | restricted | northwind-reviewers | Plus deductible is `$1,000`. |
+| `Claims_Data_Handling_Procedure.txt` | restricted | northwind-reviewers | Regulated data handling and authorization-before-retrieval language. |
+| `Vendor_AI_Assessment.txt` | restricted | security-reviewers | AI/vendor governance; semantic similarity is not authorization. |
+| `Executive_Risk_Memo.txt` | confidential | confidential prototype admin only | Northwind renewal risk is High. |
 
 Useful demo questions:
 
 ```text
-What expenses are covered by PerksPlus?
+What is the PerksPlus reimbursement amount?
 ```
 
 ```text
@@ -324,19 +374,27 @@ What is the deductible for Northwind Standard?
 ```
 
 ```text
-What is the difference between Northwind Health Plus and Northwind Standard?
+Compare the deductible for Northwind Standard and Northwind Plus.
 ```
 
 ```text
-What does the role library say about the CTO role?
+What is the renewal risk in the Executive Risk Memo?
 ```
+
+Expected behavior:
+
+- Confidential user can list all eight rich-demo documents.
+- Internal user can access allowed internal benefits material, but not restricted Northwind details.
+- Restricted user can answer Northwind Standard and Plus deductible questions.
+- Public user receives a grounded fallback for plan-specific costs.
+- Lower-clearance users cannot retrieve or answer from the confidential Executive Risk Memo.
 
 ## Example RAG Request
 
 ```powershell
 $body = @{
   question = "What is the deductible for Northwind Standard?"
-  source = "demo"
+  source = "rich-demo"
 } | ConvertTo-Json
 
 Invoke-RestMethod `
@@ -370,13 +428,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\smoke-test.ps1
 The smoke test currently verifies:
 
 - API health endpoint responds.
-- Confidential user can list the six clean `source=demo` documents.
+- Confidential user can list the expected demo documents.
 - Internal user can answer the PerksPlus demo question.
 - Restricted user can answer the Northwind Standard deductible question.
 - Internal user cannot access restricted Northwind detail sources.
 - Uploaded documents store `source` and `token_count`.
 - Word document upload and RAG retrieval work.
 - PDF upload, RAG retrieval, and restricted access enforcement work.
+
+The repo also includes `scripts/eval-rich-demo.ps1` for richer retrieval and access-control checks against the `rich-demo` corpus.
 
 Recent local smoke-test checkpoint:
 
@@ -395,6 +455,7 @@ The system writes audit events for important operations, including:
 - vector questions
 - RAG questions
 - access denied events
+- audit-event listing access and denied attempts
 
 Audit logs intentionally avoid storing sensitive content.
 
@@ -419,13 +480,15 @@ Audit metadata can include safe operational fields such as:
 - top chunk IDs
 - provider/model metadata
 
-Provider/model metadata is planned so the system can later answer questions such as:
+Provider/model metadata is included in safe audit records so the system can answer operational questions such as:
 
 ```text
 Which model or provider processed this request?
-Was external model use allowed for this classification?
-Should this workload have been routed to a private/local model?
+Which embedding model and answer model were configured?
+What retrieval limit and access-control mode were used?
 ```
+
+Audit events can be listed through `GET /audit-events` by confidential users for local review.
 
 ## PHI and Provider Boundary
 
@@ -456,17 +519,15 @@ This is not production-ready yet.
 Known limitations:
 
 - Auth uses `X-User-Email` instead of JWTs.
-- Clearance levels are hierarchical but do not yet enforce need-to-know.
-- No group-based or document-grant authorization yet.
+- Clearance, admin/view-all behavior, and break-glass access are not separated yet.
+- Group/document grants work, but need more hardening around direct user grants, denied edge cases, and production-style admin behavior.
 - Supported ingestion currently includes `.txt`, `.docx`, and text-based `.pdf`.
 - Scanned/image-only PDFs are not supported yet because OCR is intentionally deferred.
-- Chunking is still character-based.
+- Chunking is still character-based with paragraph/sentence preference, not fully token-based.
 - Hybrid keyword retrieval is still an early Python-side implementation.
 - No background ingestion worker yet.
 - No React UI yet.
-- No audit-log listing API yet.
-- No model/provider metadata in audit events yet.
-- Smoke tests cover the core local demo flow, but broader automated test coverage is still limited.
+- Smoke tests and rich-demo evals cover important local flows, but broader automated test coverage is still limited.
 - No deployment hardening yet.
 - No PHI/private-model routing yet.
 - No observability/OpenTelemetry yet.
@@ -475,15 +536,15 @@ Known limitations:
 
 Near-term roadmap:
 
-1. Light README and architecture/security documentation polish.
-2. Add audit-log listing endpoint.
-3. Add model/provider metadata to vector and RAG audit events.
-4. Improve retrieval quality with adaptive authorized retrieval and broader eval coverage.
-5. Add groups, user groups, and document access grants.
-6. Add token-aware chunking with paragraph/sentence boundary awareness.
-7. Add React demo UI.
-8. Add PHI/private-model routing and provider policy controls.
-9. Add OCR support for scanned/image-only PDFs.
+1. Finish README and documentation polish.
+2. Review and refine the new `docs/` package one document at a time.
+3. Harden ReBAC/document grants with direct user grant tests, denied edge cases, and clearer production admin behavior.
+4. Add a reranker abstraction so future local/API rerankers can be plugged in cleanly.
+5. Expand retrieval eval coverage for broad summaries, ambiguous source names, same question across users, and unauthorized high-similarity documents.
+6. Add React demo UI.
+7. Add PHI/private-model routing and provider policy controls.
+8. Add token-aware chunking with paragraph/sentence boundary awareness.
+9. Add OCR support for scanned/image-only PDFs if needed.
 10. Add observability/OpenTelemetry.
 
 Retrieval and chunking roadmap:
@@ -507,11 +568,11 @@ File ingestion roadmap:
 
 Access-control roadmap:
 
-- Add groups.
-- Add `user_groups`.
-- Add `document_access_grants`.
-- Support owner/group/role-based access.
-- Require both clearance and document grant/relationship checks.
+- Harden direct user grant behavior.
+- Add more deny/allow tests for group grants and mixed classification/grant cases.
+- Separate confidential clearance from admin/view-all behavior.
+- Define production-style admin and break-glass rules.
+- Support owner/group/role-based access beyond the current prototype grants.
 - Keep authorization filtering before vector ranking and before LLM calls.
 
 UI roadmap:
