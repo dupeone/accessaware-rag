@@ -1,0 +1,138 @@
+# Troubleshooting
+
+## Start project
+
+```powershell
+cd D:\Projects\RAG\accessaware-rag
+git status
+$env:OPENAI_API_KEY="sk-..."
+docker compose up -d
+curl.exe http://localhost:8000/health
+curl.exe http://localhost:8000/health/db
+curl.exe http://localhost:8000/health/vector
+```
+
+## Regression checks
+
+Unit tests:
+
+```powershell
+docker compose exec api uv run pytest
+```
+
+Smoke tests:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\smoke-test.ps1
+```
+
+Rich-demo evals:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\eval-rich-demo.ps1
+```
+
+## Safe shutdown
+
+```powershell
+git status
+docker compose stop
+```
+
+Full compose shutdown while keeping volumes/data:
+
+```powershell
+docker compose down
+```
+
+Do not use unless intentionally deleting the database volume:
+
+```powershell
+docker compose down -v
+```
+
+## Common issues
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `OPENAI_API_KEY` warning | Environment variable missing in current PowerShell session. | Set `$env:OPENAI_API_KEY` again; recreate API container if needed. |
+| Weird `curl` output | PowerShell alias instead of real curl binary. | Use `curl.exe`. |
+| JSON body malformed | Bash-style quoting in PowerShell. | Build a hashtable and pipe to `ConvertTo-Json`. |
+| Multipart `source` ignored | Sent as query param instead of form field. | Use `-F "source=..."`. |
+| Multipart `classification_level` ignored | Sent as query param instead of form field. | Use `-F "classification_level=..."`. |
+| Script blocked | PowerShell execution policy. | Use `powershell -ExecutionPolicy Bypass -File ...`. |
+| API container cannot see file | Windows path vs container path. | Use `/tmp` in container or `docker compose cp`. |
+| Eval wording changes | LLM nondeterminism. | Assert expected filenames/key fragments, not exact prose. |
+| `ModuleNotFoundError: No module named 'app'` | Script run directly instead of as module or without project path. | Use `docker compose exec api uv run python -m scripts.<script_name>` or set `PYTHONPATH=/app`. |
+| README/doc update too large | Replaced file wholesale instead of surgical edit. | Restore file and update sections carefully. |
+
+## PowerShell JSON pattern
+
+```powershell
+$body = @{
+  question = "What is the deductible for Northwind Plus?"
+  source = "rich-demo"
+} | ConvertTo-Json
+
+Invoke-RestMethod `
+  -Method Post `
+  -Uri "http://localhost:8000/ask/rag" `
+  -Headers @{ "X-User-Email" = "restricted.user@example.com" } `
+  -ContentType "application/json" `
+  -Body $body | ConvertTo-Json -Depth 10
+```
+
+## Multipart upload pattern
+
+```powershell
+curl.exe -X POST "http://localhost:8000/documents/upload" `
+  -H "X-User-Email: confidential.user@example.com" `
+  -F "file=@sample.docx" `
+  -F "source=upload" `
+  -F "classification_level=internal"
+```
+
+## Git diff patterns
+
+Review one file:
+
+```powershell
+git --no-pager diff --unified=80 -- docs\SECURITY.md
+```
+
+Review docs only:
+
+```powershell
+git --no-pager diff --unified=80 -- docs
+```
+
+Stage compact docs:
+
+```powershell
+git add docs\ARCHITECTURE.md docs\SECURITY.md docs\DEMO.md docs\ROADMAP.md docs\TROUBLESHOOTING.md
+```
+
+Commit:
+
+```powershell
+git commit -m "Consolidate documentation package"
+```
+
+## Replacement checklist
+
+When replacing the old docs package:
+
+1. Keep the fixed `README.md` from yesterday.
+2. Replace the old many-file `docs/` package with the compact set.
+3. Delete old reader-facing fragments that were merged:
+   - `audit-logging.md`
+   - `ingestion.md`
+   - `provider-policy-boundary.md`
+   - `retrieval-pipeline.md`
+   - `security-model.md`
+   - `demo-script.md`
+   - `known-limitations.md`
+   - `roadmap.md`
+   - `copy-into-repo.md`
+4. Decide whether to keep `interview-notes.md` privately outside the public docs.
+5. Run at least `git diff` and `pytest`; run smoke/eval if you want checkpoint confidence.
