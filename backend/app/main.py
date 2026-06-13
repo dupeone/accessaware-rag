@@ -15,11 +15,12 @@ from app.services.access_control import (
     get_access_control_audit_details,
     get_allowed_classifications,
 )
+from app.services.audit import AuditEventCreate, write_audit_event
+from app.services.chunking import chunk_text, estimate_token_count
 from app.services.document_text import extract_document_text
 from app.services.embeddings import embed_text, EMBEDDING_MODEL
-from app.services.chunking import chunk_text, estimate_token_count
-from app.services.audit import AuditEventCreate, write_audit_event
 from app.services.llm import CHAT_MODEL, generate_answer
+from app.services.principal import TrustedPrincipal, resolve_principal_from_user
 from app.services.retrieval import retrieve_authorized_chunks
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
@@ -60,6 +61,23 @@ def get_current_user(
         raise HTTPException(status_code=403, detail="User is inactive")
 
     return user
+
+def get_current_principal(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TrustedPrincipal:
+    try:
+        return resolve_principal_from_user(
+            db,
+            current_user,
+            auth_source="demo_header",
+            subject=f"demo:{current_user.email.strip().lower()}",
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail="Unable to resolve trusted principal",
+        ) from exc
 
 def build_deduped_sources(results: list[tuple[DocumentChunk, Document]]) -> list[dict]:
     sources = []
