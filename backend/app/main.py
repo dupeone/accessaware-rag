@@ -411,7 +411,11 @@ def list_audit_events(
     }
 
 @app.get("/documents/{document_id}")
-def get_document(document_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_document(
+    document_id: int,
+    principal: TrustedPrincipal = Depends(get_current_principal),
+    db: Session = Depends(get_db),
+):
     document = (
         db.query(Document)
         .filter(Document.id == document_id)
@@ -421,7 +425,7 @@ def get_document(document_id: int, current_user: User = Depends(get_current_user
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
 
-    allowed_classifications = get_allowed_classifications(current_user.clearance_level)
+    allowed_classifications = list(principal.allowed_classifications)
 
     if document.classification_level not in allowed_classifications:
         write_audit_event(
@@ -429,15 +433,17 @@ def get_document(document_id: int, current_user: User = Depends(get_current_user
             AuditEventCreate(
                 event_type="ACCESS_DENIED",
                 status="denied",
-                user_email=current_user.email,
-                user_id=current_user.id,
+                user_email=principal.email,
+                user_id=principal.user_id,
                 route="GET /documents/{document_id}",
                 details=(
                     f"reason=document_classification_not_allowed; "
                     f"document_id={document.id}; "
                     f"document_classification={document.classification_level}; "
-                    f"user_clearance={current_user.clearance_level}; "
-                    f"allowed_classifications={','.join(allowed_classifications)}"
+                    f"user_clearance={principal.clearance_level}; "
+                    f"allowed_classifications={','.join(allowed_classifications)}; "
+                    f"auth_source={principal.auth_source}; "
+                    f"is_demo_identity={str(principal.is_demo_identity).lower()}"
                 ),
             ),
         )
@@ -458,14 +464,16 @@ def get_document(document_id: int, current_user: User = Depends(get_current_user
         db,
         AuditEventCreate(
             event_type="DOCUMENT_VIEWED",
-            user_email=current_user.email,
-            user_id=current_user.id,
+            user_email=principal.email,
+            user_id=principal.user_id,
             route="GET /documents/{document_id}",
             details=(
                 f"document_id={document.id}; "
                 f"classification_level={document.classification_level}; "
                 f"source={document.source}; "
-                f"chunk_count={len(chunks)}"
+                f"chunk_count={len(chunks)}; "
+                f"auth_source={principal.auth_source}; "
+                f"is_demo_identity={str(principal.is_demo_identity).lower()}"
             ),
         ),
     )
