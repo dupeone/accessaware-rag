@@ -11,9 +11,11 @@ from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.user import User
 from app.services.access_control import (
-    apply_document_access_filters,
-    get_access_control_audit_details,
+    apply_document_access_filters, 
     get_allowed_classifications,
+    apply_document_access_filters_for_principal,
+    get_access_control_audit_details,
+    get_principal_access_control_audit_details,
 )
 from app.services.audit import AuditEventCreate, write_audit_event
 from app.services.chunking import chunk_text, estimate_token_count
@@ -275,15 +277,15 @@ async def upload_document(
 def list_documents(
     source: str | None = None,
     classification_level: str | None = None,
-    current_user: User = Depends(get_current_user),
+    principal: TrustedPrincipal = Depends(get_current_principal),
     db: Session = Depends(get_db),
 ):
     query = db.query(Document)
 
-    query, allowed_classifications = apply_document_access_filters(
+    query, allowed_classifications = apply_document_access_filters_for_principal(
         query=query,
         db=db,
-        current_user=current_user,
+        principal=principal,
     )
 
     if source is not None:
@@ -317,12 +319,12 @@ def list_documents(
         db,
         AuditEventCreate(
             event_type="DOCUMENT_LISTED",
-            user_email=current_user.email,
-            user_id=current_user.id,
+            user_email=principal.email,
+            user_id=principal.user_id,
             route="GET /documents",
             details=(
                 f"Returned {len(documents)} documents; "
-                f"{get_access_control_audit_details(db=db, current_user=current_user)}"
+                f"{get_principal_access_control_audit_details(principal)}"
             ),
         ),
     )
