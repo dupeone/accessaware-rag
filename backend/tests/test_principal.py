@@ -1,7 +1,79 @@
 import pytest
+from types import SimpleNamespace
 
-from app.services.principal import TrustedPrincipal, build_trusted_principal
+from app.services.principal import (
+    TrustedPrincipal,
+    build_trusted_principal,
+    resolve_principal_from_user,
+)
 
+class FakeQuery:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def filter(self, *_args):
+        return self
+
+    def all(self):
+        return self.rows
+
+
+class FakeDb:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def query(self, *_args):
+        return FakeQuery(self.rows)
+    
+def test_resolve_principal_from_user_loads_group_ids():
+    db = FakeDb([
+        SimpleNamespace(group_id=10),
+        SimpleNamespace(group_id=20),
+    ])
+
+    user = SimpleNamespace(
+        id=1,
+        email="restricted.user@example.com",
+        role="user",
+        clearance_level="restricted",
+        is_active=True,
+    )
+
+    principal = resolve_principal_from_user(
+        db,
+        user,
+        auth_source="demo_header",
+        subject="demo:restricted.user@example.com",
+    )
+
+    assert principal.user_id == 1
+    assert principal.email == "restricted.user@example.com"
+    assert principal.group_ids == (10, 20)
+    assert principal.allowed_classifications == (
+        "public",
+        "internal",
+        "restricted",
+    )
+
+
+def test_resolve_principal_from_user_rejects_inactive_user():
+    db = FakeDb([])
+
+    user = SimpleNamespace(
+        id=1,
+        email="inactive.user@example.com",
+        role="user",
+        clearance_level="restricted",
+        is_active=False,
+    )
+
+    with pytest.raises(ValueError):
+        resolve_principal_from_user(
+            db,
+            user,
+            auth_source="demo_header",
+            subject="demo:inactive.user@example.com",
+        )    
 
 def test_demo_principal_reports_demo_identity():
     principal = TrustedPrincipal(
