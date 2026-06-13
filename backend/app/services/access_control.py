@@ -6,29 +6,17 @@ from app.models.document import Document
 from app.models.document_access_grant import DocumentAccessGrant
 from app.models.user import User
 from app.models.user_group import UserGroup
-
-
-CLASSIFICATION_ORDER = [
-    "public",
-    "internal",
-    "restricted",
-    "confidential",
-]
+from app.services.clearance import allowed_classifications_for
 
 
 def get_allowed_classifications(clearance_level: str) -> list[str]:
-    clearance_level = clearance_level.strip().lower()
-
-    if clearance_level not in CLASSIFICATION_ORDER:
+    try:
+        return allowed_classifications_for(clearance_level.strip().lower())
+    except ValueError as exc:
         raise HTTPException(
             status_code=403,
             detail="User has invalid clearance level",
-        )
-
-    clearance_index = CLASSIFICATION_ORDER.index(clearance_level)
-
-    return CLASSIFICATION_ORDER[: clearance_index + 1]
-
+        ) from exc
 
 def get_user_group_ids(db: Session, user: User) -> list[int]:
     user_groups = (
