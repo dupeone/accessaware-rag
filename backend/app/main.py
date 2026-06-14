@@ -505,7 +505,7 @@ def cleanup_documents(
     source: str | None = None,
     classification_level: str | None = None,
     confirm: bool = False,
-    current_user: User = Depends(get_current_user),
+    principal: TrustedPrincipal = Depends(get_current_principal),
     db: Session = Depends(get_db),
 ):
     source_filter = source.strip() if source is not None else None
@@ -517,20 +517,22 @@ def cleanup_documents(
             AuditEventCreate(
                 event_type="CLEANUP_BLOCKED",
                 status="denied",
-                user_email=current_user.email,
-                user_id=current_user.id,
+                user_email=principal.email,
+                user_id=principal.user_id,
                 route="DELETE /documents/cleanup",
                 details=(
                     f"reason={reason}; "
                     f"confirm={confirm}; "
                     f"source_filter={source_filter or 'none'}; "
                     f"classification_level_filter={classification_filter or 'none'}; "
-                    f"user_clearance={current_user.clearance_level}"
+                    f"user_clearance={principal.clearance_level}; "
+                    f"auth_source={principal.auth_source}; "
+                    f"is_demo_identity={str(principal.is_demo_identity).lower()}"
                 ),
             ),
         )
 
-    if current_user.clearance_level != "confidential":
+    if principal.clearance_level != "confidential":
         audit_cleanup_blocked("non_confidential_user")
         raise HTTPException(
             status_code=403,
@@ -553,7 +555,7 @@ def cleanup_documents(
 
     query = db.query(Document)
 
-    allowed_classifications = get_allowed_classifications(current_user.clearance_level)
+    allowed_classifications = list(principal.allowed_classifications)
 
     query = query.filter(Document.classification_level.in_(allowed_classifications))
 
@@ -613,15 +615,17 @@ def cleanup_documents(
         db,
         AuditEventCreate(
             event_type="CLEANUP_SUCCEEDED",
-            user_email=current_user.email,
-            user_id=current_user.id,
+            user_email=principal.email,
+            user_id=principal.user_id,
             route="DELETE /documents/cleanup",
             details=(
                 f"deleted_count={len(deleted_documents)}; "
                 f"deleted_document_ids={','.join(str(document['id']) for document in deleted_documents)}; "
                 f"deleted_classifications={','.join(document['classification_level'] for document in deleted_documents)}; "
                 f"source_filter={source_filter or 'none'}; "
-                f"classification_level_filter={classification_filter or 'none'}"
+                f"classification_level_filter={classification_filter or 'none'}; "
+                f"auth_source={principal.auth_source}; "
+                f"is_demo_identity={str(principal.is_demo_identity).lower()}"
             ),
         ),
     )
