@@ -836,13 +836,13 @@ def ask_vector_test(request: AskRequest, db: Session = Depends(get_db)):
 @app.post("/ask/vector")
 def ask_vector(
     request: AskRequest,
-    current_user: User = Depends(get_current_user),
+    principal: TrustedPrincipal = Depends(get_current_principal),
     db: Session = Depends(get_db),
 ):
     retrieval = retrieve_authorized_chunks(
         db=db,
         question=request.question,
-        current_user=current_user,
+        principal=principal,
         source=request.source,
         limit=3,
     )
@@ -856,8 +856,8 @@ def ask_vector(
         db,
         AuditEventCreate(
             event_type="VECTOR_QUESTION_ASKED",
-            user_email=current_user.email,
-            user_id=current_user.id,
+            user_email=principal.email,
+            user_id=principal.user_id,
             route="POST /ask/vector",
             details=(
                 f"{audit_details}; "
@@ -872,8 +872,8 @@ def ask_vector(
         return {
             "question": question,
             "user": {
-                "email": current_user.email,
-                "clearance_level": current_user.clearance_level,
+                "email": principal.email,
+                "clearance_level": principal.clearance_level,
                 "allowed_classifications": allowed_classifications,
             },
             "answer": "No embedded chunks found.",
@@ -885,8 +885,8 @@ def ask_vector(
     return {
         "question": question,
         "user": {
-            "email": current_user.email,
-            "clearance_level": current_user.clearance_level,
+            "email": principal.email,
+            "clearance_level": principal.clearance_level,
             "allowed_classifications": allowed_classifications,
         },
         "answer": top_chunk.content,
@@ -907,13 +907,13 @@ def ask_vector(
 @app.post("/ask/rag")
 def ask_rag(
     request: AskRequest,
-    current_user: User = Depends(get_current_user),
+    principal: TrustedPrincipal = Depends(get_current_principal),
     db: Session = Depends(get_db),
 ):
     retrieval = retrieve_authorized_chunks(
         db=db,
         question=request.question,
-        current_user=current_user,
+        principal=principal,
         source=request.source,
         limit=3,
     )
@@ -928,8 +928,8 @@ def ask_rag(
             db,
             AuditEventCreate(
                 event_type="RAG_QUESTION_ASKED",
-                user_email=current_user.email,
-                user_id=current_user.id,
+                user_email=principal.email,
+                user_id=principal.user_id,
                 route="POST /ask/rag",
                 details=(
                     f"{audit_details}; "
@@ -944,8 +944,8 @@ def ask_rag(
         return {
             "question": question,
             "user": {
-                "email": current_user.email,
-                "clearance_level": current_user.clearance_level,
+                "email": principal.email,
+                "clearance_level": principal.clearance_level,
                 "allowed_classifications": allowed_classifications,
             },
             "answer": "I do not have enough authorized source material to answer that.",
@@ -975,8 +975,8 @@ def ask_rag(
         db,
         AuditEventCreate(
             event_type="RAG_QUESTION_ASKED",
-            user_email=current_user.email,
-            user_id=current_user.id,
+            user_email=principal.email,
+            user_id=principal.user_id,
             route="POST /ask/rag",
             details=(
                 f"{audit_details}; "
@@ -991,8 +991,8 @@ def ask_rag(
     return {
         "question": question,
         "user": {
-            "email": current_user.email,
-            "clearance_level": current_user.clearance_level,
+            "email": principal.email,
+            "clearance_level": principal.clearance_level,
             "allowed_classifications": allowed_classifications,
         },
         "answer": answer,

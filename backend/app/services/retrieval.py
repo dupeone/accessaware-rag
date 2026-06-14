@@ -7,9 +7,12 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
-from app.models.user import User
-from app.services.access_control import apply_document_access_filters, get_access_control_audit_details
+from app.services.access_control import (
+    apply_document_access_filters_for_principal,
+    get_principal_access_control_audit_details,
+)
 from app.services.embeddings import embed_text
+from app.services.principal import TrustedPrincipal
 from app.services.reranking import (
     filename_matches_question_phrase,
     keyword_matches_question_terms,
@@ -28,7 +31,7 @@ class AuthorizedRetrievalResult:
 def retrieve_authorized_chunks(
     db: Session,
     question: str,
-    current_user: User,
+    principal: TrustedPrincipal,
     source: Optional[str] = None,
     limit: int = 3,
 ) -> AuthorizedRetrievalResult:
@@ -57,10 +60,10 @@ def retrieve_authorized_chunks(
 
         query = query.filter(Document.source == source_filter)
 
-    query, allowed_classifications = apply_document_access_filters(
+    query, allowed_classifications = apply_document_access_filters_for_principal(
         query=query,
         db=db,
-        current_user=current_user,
+        principal=principal,
     )
 
     seed_results = (
@@ -127,9 +130,8 @@ def retrieve_authorized_chunks(
     ):
         results = matched_filename_results
 
-    access_control_audit_details = get_access_control_audit_details(
-        db=db,
-        current_user=current_user,
+    access_control_audit_details = get_principal_access_control_audit_details(
+        principal=principal,
     )
 
     audit_details = (
