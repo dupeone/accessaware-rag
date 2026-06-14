@@ -95,6 +95,23 @@ def test_principal_can_access_grant_protected_document_with_matching_user_grant(
     assert can_principal_access_document(db, document, principal) is True
     assert db.query_count == 2
 
+def test_principal_can_access_grant_protected_document_with_matching_group_grant():
+    db = FakeDb(
+        first_results=[
+            SimpleNamespace(id=100),
+            SimpleNamespace(id=101),
+        ]
+    )
+    document = make_document(classification_level="restricted")
+    principal = make_principal(
+        user_id=7,
+        clearance_level="restricted",
+        allowed_classifications=("public", "internal", "restricted"),
+        group_ids=(42,),
+    )
+
+    assert can_principal_access_document(db, document, principal) is True
+    assert db.query_count == 2
 
 def test_principal_cannot_access_grant_protected_document_without_matching_grant():
     db = FakeDb(
