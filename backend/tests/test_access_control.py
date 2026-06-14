@@ -77,6 +77,23 @@ def test_principal_cannot_access_document_with_denied_classification():
     assert can_principal_access_document(db, document, principal) is False
     assert db.query_count == 0
 
+def test_grant_cannot_bypass_classification_denial():
+    db = FakeDb(
+        first_results=[
+            SimpleNamespace(id=100),
+            SimpleNamespace(id=101),
+        ]
+    )
+    document = make_document(classification_level="restricted")
+    principal = make_principal(
+        user_id=7,
+        clearance_level="internal",
+        allowed_classifications=("public", "internal"),
+        group_ids=(42,),
+    )
+
+    assert can_principal_access_document(db, document, principal) is False
+    assert db.query_count == 0
 
 def test_principal_can_access_grant_protected_document_with_matching_user_grant():
     db = FakeDb(
