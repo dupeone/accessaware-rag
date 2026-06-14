@@ -11,9 +11,10 @@ from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.user import User
 from app.services.access_control import (
-    apply_document_access_filters, 
+    apply_document_access_filters,
     get_allowed_classifications,
     apply_document_access_filters_for_principal,
+    can_principal_access_document,
     get_access_control_audit_details,
     get_principal_access_control_audit_details,
 )
@@ -427,7 +428,7 @@ def get_document(
 
     allowed_classifications = list(principal.allowed_classifications)
 
-    if document.classification_level not in allowed_classifications:
+    if not can_principal_access_document(db, document, principal):
         write_audit_event(
             db,
             AuditEventCreate(
@@ -437,7 +438,7 @@ def get_document(
                 user_id=principal.user_id,
                 route="GET /documents/{document_id}",
                 details=(
-                    f"reason=document_classification_not_allowed; "
+                    f"reason=document_access_not_allowed; "
                     f"document_id={document.id}; "
                     f"document_classification={document.classification_level}; "
                     f"user_clearance={principal.clearance_level}; "

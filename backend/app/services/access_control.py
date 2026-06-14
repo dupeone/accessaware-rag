@@ -98,6 +98,50 @@ def apply_document_access_filters_for_principal(
 
     return query, allowed_classifications
 
+def can_principal_access_document(
+    db: Session,
+    document: Document,
+    principal: TrustedPrincipal,
+) -> bool:
+    allowed_classifications = list(principal.allowed_classifications)
+
+    if document.classification_level not in allowed_classifications:
+        return False
+
+    if principal.clearance_level == "confidential":
+        return True
+
+    document_has_read_grants = (
+        db.query(DocumentAccessGrant.id)
+        .filter(
+            DocumentAccessGrant.document_id == document.id,
+            DocumentAccessGrant.grant_type == "read",
+        )
+        .first()
+        is not None
+    )
+
+    if not document_has_read_grants:
+        return True
+
+    grant_conditions = [DocumentAccessGrant.user_id == principal.user_id]
+
+    if principal.group_ids:
+        grant_conditions.append(
+            DocumentAccessGrant.group_id.in_(list(principal.group_ids))
+        )
+
+    matching_read_grant = (
+        db.query(DocumentAccessGrant.id)
+        .filter(
+            DocumentAccessGrant.document_id == document.id,
+            DocumentAccessGrant.grant_type == "read",
+            or_(*grant_conditions),
+        )
+        .first()
+    )
+
+    return matching_read_grant is not None
 
 def get_principal_access_control_audit_details(principal: TrustedPrincipal) -> str:
     grant_filter_mode = (
