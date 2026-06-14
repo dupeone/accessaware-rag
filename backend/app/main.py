@@ -11,11 +11,8 @@ from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.user import User
 from app.services.access_control import (
-    apply_document_access_filters,
-    get_allowed_classifications,
     apply_document_access_filters_for_principal,
     can_principal_access_document,
-    get_access_control_audit_details,
     get_principal_access_control_audit_details,
 )
 from app.services.audit import AuditEventCreate, write_audit_event
