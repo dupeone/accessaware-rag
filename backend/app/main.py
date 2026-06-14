@@ -180,7 +180,7 @@ async def upload_document(
     file: UploadFile = File(...),
     classification_level: str = Form("internal"),
     source: str = Form("upload"),
-    current_user: User = Depends(get_current_user),
+    principal: TrustedPrincipal = Depends(get_current_principal),
     db: Session = Depends(get_db),
 ):
 
@@ -251,14 +251,16 @@ async def upload_document(
         db,
         AuditEventCreate(
             event_type="DOCUMENT_UPLOAD_SUCCEEDED",
-            user_email=current_user.email,
-            user_id=current_user.id,
+            user_email=principal.email,
+            user_id=principal.user_id,
             route="POST /documents/upload",
             details=(
                 f"document_id={document.id}; "
                 f"classification_level={document.classification_level}; "
                 f"source={document.source}; "
-                f"chunks_created={len(document_chunks)}"
+                f"chunks_created={len(document_chunks)}; "
+                f"auth_source={principal.auth_source}; "
+                f"is_demo_identity={str(principal.is_demo_identity).lower()}"
             ),
         ),
     )
