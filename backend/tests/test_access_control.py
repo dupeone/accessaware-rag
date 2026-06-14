@@ -1,6 +1,9 @@
 from types import SimpleNamespace
 
-from app.services.access_control import can_principal_access_document
+from app.services.access_control import (
+    can_principal_access_document,
+    get_principal_access_control_audit_details,
+)
 from app.services.principal import TrustedPrincipal
 
 
@@ -176,3 +179,21 @@ def test_confidential_principal_uses_existing_bypass_after_classification_check(
 
     assert can_principal_access_document(db, document, principal) is True
     assert db.query_count == 0
+
+def test_principal_access_control_audit_details_include_auth_context():
+    principal = make_principal(
+        clearance_level="restricted",
+        allowed_classifications=("public", "internal", "restricted"),
+        group_ids=(10, 20),
+    )
+
+    details = get_principal_access_control_audit_details(principal)
+
+    assert "access_control=classification_and_grants" in details
+    assert "classification_filter_applied=true" in details
+    assert "grant_filter_applied=true" in details
+    assert "grant_filter_mode=enforced" in details
+    assert "allowed_classifications=public,internal,restricted" in details
+    assert "user_group_ids=10,20" in details
+    assert "auth_source=demo_header" in details
+    assert "is_demo_identity=true" in details
