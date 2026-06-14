@@ -351,21 +351,23 @@ def list_documents(
 def list_audit_events(
     limit: int = Query(20, ge=1, le=100),
     event_type: str | None = None,
-    current_user: User = Depends(get_current_user),
+    principal: TrustedPrincipal = Depends(get_current_principal),
     db: Session = Depends(get_db),
 ):
-    if current_user.clearance_level != "confidential":
+    if principal.clearance_level != "confidential":
         write_audit_event(
             db,
             AuditEventCreate(
                 event_type="AUDIT_EVENTS_ACCESS_DENIED",
                 status="denied",
-                user_email=current_user.email,
-                user_id=current_user.id,
+                user_email=principal.email,
+                user_id=principal.user_id,
                 route="GET /audit-events",
                 details=(
                     f"reason=non_confidential_user; "
-                    f"user_clearance={current_user.clearance_level}; "
+                    f"user_clearance={principal.clearance_level}; "
+                    f"auth_source={principal.auth_source}; "
+                    f"is_demo_identity={str(principal.is_demo_identity).lower()}; "
                     f"requested_event_type={event_type or 'none'}; "
                     f"requested_limit={limit}"
                 ),
