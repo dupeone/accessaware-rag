@@ -2,11 +2,22 @@
 
 AccessAware RAG is a prototype Retrieval-Augmented Generation system focused on one core security idea:
 
-> A RAG system should only retrieve and send context to the language model that the current user is authorized to access.
+> A RAG system should only retrieve and send context to the language model that the server-side authorization principal is allowed to access.
 
 The project demonstrates secure document ingestion, classification-aware retrieval, grounded answer generation, source citations, retrieval tuning, and privacy-conscious audit logging.
 
 ## Current Status
+
+Current checkpoint:
+
+```text
+Working tree: clean at checkpoint
+Unit tests: 41 passed
+Smoke tests: passed
+Rich-demo evals: passed
+Current auth boundary: TrustedPrincipal
+Core invariant: authorization before retrieval, ranking, context construction, and model generation
+```
 
 This is a local development prototype. It currently supports:
 
@@ -20,6 +31,7 @@ This is a local development prototype. It currently supports:
 - Token counts on uploaded chunks
 - Source metadata on uploaded documents
 - Classification metadata on documents
+- Server-side `TrustedPrincipal` boundary for endpoint and retrieval authorization
 - User clearance-based retrieval filtering plus group/document grant enforcement
 - Grounded RAG answers with source metadata
 - Vector search endpoint
@@ -32,7 +44,7 @@ This is a local development prototype. It currently supports:
 - PowerShell smoke test script for the core local demo flow
 - Confidential-only audit event listing endpoint
 - Provider/model metadata in safe audit records
-- Rich demo corpus and retrieval eval script
+- Rich demo corpus and retrieval eval script, including unauthorized high-similarity access checks
 - Architecture and security documentation under `docs/`
 
 The system is intentionally small enough to understand, but realistic enough to demonstrate important security and retrieval design choices.
@@ -54,16 +66,17 @@ AccessAware RAG changes the retrieval flow:
 
 ```text
 User asks question
--> identify current user
--> determine allowed classifications
--> filter documents/chunks by authorization
+-> resolve demo/local identity when enabled
+-> build server-side TrustedPrincipal
+-> derive allowed classifications and group memberships from TrustedPrincipal
+-> filter documents/chunks by classification and grants
 -> rank only authorized chunks
--> send authorized context to the answer model
+-> build model context from authorized chunks only
 -> return answer with source metadata
 -> write safe audit event
 ```
 
-The model should never receive unauthorized document context.
+The model should never receive unauthorized document context. Semantic similarity can influence ranking only after authorization has already narrowed the candidate set.
 
 ## Current Classification Model
 
@@ -143,17 +156,13 @@ Additional architecture and security notes live under `docs/`.
 
 Useful starting points:
 
-- `docs/architecture.md`
-- `docs/security-model.md`
-- `docs/retrieval-pipeline.md`
-- `docs/ingestion.md`
-- `docs/audit-logging.md`
-- `docs/provider-policy-boundary.md`
-- `docs/demo-script.md`
-- `docs/roadmap.md`
-- `docs/known-limitations.md`
-- `docs/troubleshooting.md`
-- `docs/interview-notes.md`
+- `docs/ARCHITECTURE.md`
+- `docs/SECURITY.md`
+- `docs/DEMO.md`
+- `docs/ROADMAP.md`
+- `docs/TROUBLESHOOTING.md`
+
+These docs are intentionally compact. Older reader-facing fragments were consolidated into the current documentation package.
 
 ## Core Data Model
 
@@ -233,7 +242,7 @@ test-seed
 GET /documents
 ```
 
-Lists documents the current user is authorized to see.
+Lists documents the current `TrustedPrincipal` is authorized to see.
 
 Supports optional filtering by:
 
@@ -278,7 +287,14 @@ In this prototype, audit-event listing is restricted to confidential users. Lowe
 
 ## Prototype Authentication
 
-The current prototype uses an `X-User-Email` request header.
+The current prototype uses an `X-User-Email` request header for local/demo identity, but that header is accepted only when demo auth is explicitly enabled.
+
+Expected local/demo settings:
+
+```text
+AUTH_MODE=demo
+DEMO_AUTH_ENABLED=true
+```
 
 Example:
 
@@ -286,9 +302,9 @@ Example:
 -H "X-User-Email: restricted.user@example.com"
 ```
 
-This is a development shortcut.
+This is a development shortcut, not production authentication. The request identity is resolved into a server-side `TrustedPrincipal`, and endpoints/retrieval should make authorization decisions from that principal rather than from the raw header.
 
-Future work should replace this with real authentication, likely JWT-based auth with claims used to resolve identity, clearance, groups, and grants.
+Future work should replace demo identity with real authentication, likely JWT/OIDC-based auth with trusted claims used to resolve identity, clearance, groups, and grants into the same `TrustedPrincipal` shape.
 
 ## Retrieval Design
 
@@ -296,15 +312,15 @@ Current retrieval flow:
 
 ```text
 1. Clean and validate the question.
-2. Embed the question.
-3. Resolve the current user.
-4. Determine allowed classifications from user clearance.
-5. Filter chunks by authorized documents before ranking.
-6. Select top vector seed chunks.
+2. Resolve the request identity into a server-side TrustedPrincipal.
+3. Derive allowed classifications and group memberships from TrustedPrincipal.
+4. Build an authorized base query using classification and grant filters.
+5. Embed the question.
+6. Select authorized vector seed chunks.
 7. Add authorized keyword candidates.
 8. Expand seed chunks to nearby chunks from the same authorized document.
 9. Deduplicate expanded chunks.
-10. Apply simple local reranking.
+10. Apply simple local reranking to authorized candidates only.
 11. Return the final authorized context chunks.
 ```
 
@@ -387,6 +403,7 @@ Expected behavior:
 - Internal user can access allowed internal benefits material, but not restricted Northwind details.
 - Restricted user can answer Northwind Standard and Plus deductible questions.
 - Public user receives a grounded fallback for plan-specific costs.
+- Lower-clearance users cannot retrieve restricted/confidential sources or answer with their protected facts.
 - Lower-clearance users cannot retrieve or answer from the confidential Executive Risk Memo.
 
 ## Example RAG Request
@@ -436,7 +453,7 @@ The smoke test currently verifies:
 - Word document upload and RAG retrieval work.
 - PDF upload, RAG retrieval, and restricted access enforcement work.
 
-The repo also includes `scripts/eval-rich-demo.ps1` for richer retrieval and access-control checks against the `rich-demo` corpus.
+The repo also includes `scripts/eval-rich-demo.ps1` for richer retrieval and access-control checks against the `rich-demo` corpus, including unauthorized high-similarity questions where the best semantic match must still be blocked by authorization.
 
 Recent local smoke-test checkpoint:
 
@@ -518,7 +535,7 @@ This is not production-ready yet.
 
 Known limitations:
 
-- Auth uses `X-User-Email` instead of JWTs.
+- Auth uses gated demo/local `X-User-Email` identity instead of JWT/OIDC.
 - Clearance, admin/view-all behavior, and break-glass access are not separated yet.
 - Group/document grants work, but need more hardening around direct user grants, denied edge cases, and production-style admin behavior.
 - Supported ingestion currently includes `.txt`, `.docx`, and text-based `.pdf`.
@@ -527,7 +544,7 @@ Known limitations:
 - Hybrid keyword retrieval is still an early Python-side implementation.
 - No background ingestion worker yet.
 - No React UI yet.
-- Smoke tests and rich-demo evals cover important local flows, but broader automated test coverage is still limited.
+- Smoke tests and rich-demo evals cover important local flows, including unauthorized high-similarity access checks, but broader automated test coverage is still limited.
 - No deployment hardening yet.
 - No PHI/private-model routing yet.
 - No observability/OpenTelemetry yet.
@@ -536,16 +553,14 @@ Known limitations:
 
 Near-term roadmap:
 
-1. Finish README and documentation polish.
-2. Review and refine the new `docs/` package one document at a time.
-3. Harden ReBAC/document grants with direct user grant tests, denied edge cases, and clearer production admin behavior.
-4. Add a reranker abstraction so future local/API rerankers can be plugged in cleanly.
-5. Expand retrieval eval coverage for broad summaries, ambiguous source names, same question across users, and unauthorized high-similarity documents.
-6. Add React demo UI.
-7. Add PHI/private-model routing and provider policy controls.
-8. Add token-aware chunking with paragraph/sentence boundary awareness.
-9. Add OCR support for scanned/image-only PDFs if needed.
-10. Add observability/OpenTelemetry.
+1. Harden ReBAC/document grants with direct user grant tests, denied edge cases, and clearer production admin behavior.
+2. Add a reranker abstraction so future local/API rerankers can be plugged in cleanly.
+3. Expand retrieval eval coverage for broad summaries, ambiguous source names, and same-question/different-user behavior.
+4. Add React demo UI.
+5. Add PHI/private-model routing and provider policy controls.
+6. Add token-aware chunking with paragraph/sentence boundary awareness.
+7. Add OCR support for scanned/image-only PDFs if needed.
+8. Add observability/OpenTelemetry.
 
 Retrieval and chunking roadmap:
 
@@ -640,8 +655,9 @@ AccessAware RAG is a learning-focused but realistic backend prototype for secure
 The current system demonstrates:
 
 ```text
+server-side TrustedPrincipal authorization boundary
 authorized retrieval before generation
-classification-aware source filtering
+classification-aware and grant-aware source filtering
 grounded answers
 safe fallback behavior
 source citations
