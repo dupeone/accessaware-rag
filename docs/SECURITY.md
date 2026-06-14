@@ -10,6 +10,37 @@ The model should never receive unauthorized context.
 
 This is the difference between secure RAG and a RAG system that merely asks the model to behave.
 
+## Current auth and retrieval security boundary
+
+AccessAware RAG currently uses a server-side `TrustedPrincipal` as the authorization boundary for endpoints and retrieval.
+
+Current demo identity flow:
+
+```text
+X-User-Email
+  -> get_current_user()
+  -> get_current_principal()
+  -> resolve_principal_from_user()
+  -> TrustedPrincipal
+  -> endpoint and retrieval authorization
+```
+
+Important security properties:
+
+- Endpoint authorization should depend on `TrustedPrincipal`, not directly on raw `X-User-Email`.
+- Demo header authentication is accepted only when `AUTH_MODE=demo` and `DEMO_AUTH_ENABLED=true`.
+- Non-demo auth modes must not silently fall back to demo header authentication.
+- Document listing, document detail, cleanup, upload/delete controls, audit access, vector ask, and RAG ask use `TrustedPrincipal`.
+- Document detail access enforces both classification and grants, preventing direct-ID access to grant-protected documents.
+- Authorized retrieval applies classification and grant filters before vector ranking, keyword candidate selection, reranking, prompt construction, and model context construction.
+- The model should never receive unauthorized chunks.
+
+Current proof points:
+
+- Unit tests cover principal construction, clearance ordering, access-control helpers, demo auth guard behavior, and retrieval authorization ordering.
+- Smoke tests verify document visibility and RAG behavior across public, internal, restricted, and confidential users.
+- Rich-demo evals verify allowed and denied access paths for benefits, Northwind, and executive-risk documents.
+
 ## Threat model
 
 | Risk | Description | Control |
