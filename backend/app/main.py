@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
+from app.core.config import settings
 from app.db.session import engine, get_db
 from app.models.audit_event import AuditEvent
 from app.models.document import Document
@@ -42,6 +43,12 @@ def get_current_user(
     x_user_email: str | None = Header(default=None),
     db: Session = Depends(get_db),
 ) -> User:
+    if settings.auth_mode != "demo" or not settings.demo_auth_enabled:
+        raise HTTPException(
+            status_code=401,
+            detail="Demo header authentication is disabled",
+        )
+
     if x_user_email is None or not x_user_email.strip():
         raise HTTPException(
             status_code=401,

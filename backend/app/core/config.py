@@ -7,6 +7,9 @@ class Settings(BaseSettings):
     retrieval_seed_limit: int = 8
     retrieval_keyword_limit: int = 8
 
+    auth_mode: str = "demo"
+    demo_auth_enabled: bool = True
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
