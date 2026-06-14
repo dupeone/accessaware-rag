@@ -39,7 +39,7 @@ Current proof points:
 
 - Unit tests cover principal construction, clearance ordering, access-control helpers, demo auth guard behavior, and retrieval authorization ordering.
 - Smoke tests verify document visibility and RAG behavior across public, internal, restricted, and confidential users.
-- Rich-demo evals verify allowed and denied access paths for benefits, Northwind, and executive-risk documents.
+- Rich-demo evals verify allowed paths, denied paths, and unauthorized high-similarity questions for benefits, Northwind, and executive-risk documents.
 
 ## Threat model
 
@@ -145,15 +145,16 @@ In production, a confidential user should not automatically bypass need-to-know 
 Correct order:
 
 ```text
-resolve user
-  -> derive allowed classifications
-  -> derive group memberships
+resolve demo/local identity when enabled
+  -> build TrustedPrincipal
+  -> derive allowed classifications from TrustedPrincipal
+  -> use TrustedPrincipal group memberships
   -> filter authorized documents/chunks
-  -> perform vector ranking
-  -> add authorized keyword candidates
+  -> perform vector ranking over authorized candidates only
+  -> add authorized keyword candidates only
   -> expand neighbors inside authorized documents
   -> rerank authorized chunks
-  -> build context
+  -> build context from authorized chunks only
   -> send authorized context to model
   -> audit safe metadata
 ```
@@ -307,7 +308,7 @@ Future provider-policy controls should include:
 
 Current limitations to avoid overclaiming:
 
-- prototype identity via `X-User-Email`, not real auth
+- prototype identity via gated `X-User-Email` demo auth, not real JWT/OIDC auth
 - confidential user behaves as demo admin
 - no full production-grade ReBAC/Zanzibar model yet
 - provider routing is designed but not fully implemented

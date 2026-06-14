@@ -10,15 +10,15 @@ Done:
 - real embeddings
 - `.txt`, `.docx`, and text-based `.pdf` ingestion
 - chunking with token-count metadata
-- user-aware retrieval via prototype `X-User-Email`
-- classification filtering before retrieval
+- server-side `TrustedPrincipal` boundary for endpoint and retrieval authorization
+- classification filtering before retrieval, ranking, and context construction
 - group/document grants for need-to-know controls
 - grounded RAG answer endpoint
 - safe audit logging
 - confidential-only audit listing endpoint
 - provider/model metadata in audit records
 - rich-demo corpus
-- smoke tests and rich-demo evals
+- smoke tests and rich-demo evals, including unauthorized high-similarity access checks
 - architecture/security documentation package
 
 Not done yet:
@@ -84,14 +84,13 @@ Rules:
 
 ### 4. Retrieval eval expansion
 
-Add more eval cases for:
+Current evals cover allowed paths, denied paths, multi-document comparisons, and unauthorized high-similarity access checks. Continue adding cases for:
 
 - same question across different users
 - same source across different classifications
 - ambiguous plan names
 - broad summary questions
 - multi-document comparisons
-- unauthorized high-similarity documents
 - lower-clearance fallback behavior
 - confidential/admin-only material
 
@@ -191,15 +190,15 @@ Possible tools:
 
 ### Prototype identity
 
-The app currently uses `X-User-Email` for local/demo identity.
+The app currently uses `X-User-Email` for local/demo identity, gated by demo-auth settings, and resolves that identity into a server-side `TrustedPrincipal`.
 
-This is good for testing access behavior, but it is not real authentication.
+This is good for testing access behavior and preserving a clean auth seam, but it is not real authentication.
 
 Production needs:
 
 - OIDC/JWT
 - trusted identity claims
-- trusted group claims
+- trusted group claims mapped into `TrustedPrincipal`
 - service-to-service auth
 - role separation
 

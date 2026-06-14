@@ -51,6 +51,19 @@ Do not use unless intentionally deleting the database volume:
 docker compose down -v
 ```
 
+## Demo auth configuration
+
+Local demo identity uses `X-User-Email`, but the header should only be accepted when demo auth is explicitly enabled.
+
+Expected local/demo settings:
+
+```text
+AUTH_MODE=demo
+DEMO_AUTH_ENABLED=true
+```
+
+If demo header auth appears to work outside demo mode, stop and inspect auth configuration before continuing.
+
 ## Common issues
 
 | Symptom | Likely cause | Fix |
@@ -65,6 +78,7 @@ docker compose down -v
 | Eval wording changes | LLM nondeterminism. | Assert expected filenames/key fragments, not exact prose. |
 | `ModuleNotFoundError: No module named 'app'` | Script run directly instead of as module or without project path. | Use `docker compose exec api uv run python -m scripts.<script_name>` or set `PYTHONPATH=/app`. |
 | README/doc update too large | Replaced file wholesale instead of surgical edit. | Restore file and update sections carefully. |
+| Demo identity unexpectedly denied | Demo auth settings are missing or disabled. | Confirm `AUTH_MODE=demo` and `DEMO_AUTH_ENABLED=true` for local demo runs. |
 
 ## PowerShell JSON pattern
 
@@ -115,7 +129,7 @@ git add docs\ARCHITECTURE.md docs\SECURITY.md docs\DEMO.md docs\ROADMAP.md docs\
 Commit:
 
 ```powershell
-git commit -m "Consolidate documentation package"
+git commit -m "Update docs for TrustedPrincipal auth flow"
 ```
 
 ## Replacement checklist

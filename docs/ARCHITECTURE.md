@@ -50,15 +50,16 @@ upload / seed document
   -> write safe audit event
 
 user question
-  -> resolve current user from X-User-Email
-  -> derive allowed classifications
-  -> apply group/document grants
-  -> retrieve authorized vector candidates
-  -> add authorized keyword candidates
+  -> resolve demo/local identity from X-User-Email when demo auth is enabled
+  -> build server-side TrustedPrincipal
+  -> derive allowed classifications and group memberships from TrustedPrincipal
+  -> apply classification and group/document grant filters
+  -> retrieve authorized vector candidates only
+  -> add authorized keyword candidates only
   -> expand neighbors within authorized documents
   -> dedupe candidates
-  -> heuristic rerank
-  -> build grounded answer context
+  -> heuristic rerank authorized candidates
+  -> build grounded answer context from authorized chunks only
   -> generate answer from authorized context only
   -> return answer + source metadata
   -> write safe audit metadata
@@ -83,12 +84,29 @@ user question
 | `GET /health` | API health | Public local health check. |
 | `GET /health/db` | Database health | Confirms DB connectivity. |
 | `GET /health/vector` | pgvector health | Confirms vector extension availability. |
-| `GET /documents` | List documents visible to current user | Uses classification + grant checks. |
-| `GET /documents/{id}` | Read document detail/chunks | Uses classification + grant checks. |
-| `POST /documents/upload` | Upload and ingest supported files | Requires user header; stores classification/source metadata. |
+| `GET /documents` | List documents visible to current principal | Uses TrustedPrincipal classification + grant checks. |
+| `GET /documents/{id}` | Read document detail/chunks | Uses TrustedPrincipal classification + grant checks; prevents direct-ID bypass. |
+| `POST /documents/upload` | Upload and ingest supported files | Requires TrustedPrincipal; stores classification/source metadata. |
 | `POST /ask/vector` | Return authorized retrieval candidates | Authorization before vector ranking. |
 | `POST /ask/rag` | Return grounded answer and sources | Model sees authorized context only. |
 | `GET /audit-events` | List audit events | Confidential/admin-only prototype endpoint. |
+
+## Authorization boundary
+
+Current demo/local identity still starts with `X-User-Email`, but endpoints and retrieval should not make authorization decisions directly from that raw header.
+
+Current boundary:
+
+```text
+X-User-Email
+  -> get_current_user()
+  -> get_current_principal()
+  -> resolve_principal_from_user()
+  -> TrustedPrincipal
+  -> endpoint authorization + retrieval authorization
+```
+
+`TrustedPrincipal` carries the user ID, subject/email, role, clearance, allowed classifications, group IDs, auth source, and demo-identity flag. This keeps the production path clean: JWT/OIDC can later resolve into the same principal shape without rewriting endpoint and retrieval authorization logic.
 
 ## Retrieval architecture
 

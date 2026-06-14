@@ -8,7 +8,7 @@ It should prove four things:
 
 1. users only see documents they are authorized to access
 2. retrieval quality works across multiple related documents
-3. lower-clearance users get grounded fallback instead of leaked answers
+3. lower-clearance users get grounded fallback instead of leaked sources or answers
 4. audit metadata shows what happened without logging sensitive content
 
 ## Start / health check
@@ -83,17 +83,17 @@ git status
 git log --oneline -5
 ```
 
-Expected recent checkpoint:
+Expected recent checkpoint should include the TrustedPrincipal security cleanup work, such as:
 
 ```text
-626c175 Update README for current architecture
-41e2efb Add architecture and security documentation
-5dfa248 Add comparison eval for Northwind deductibles
-692ace9 Add tests for multi-document question detection
-bb189b1 Avoid filename pruning for multi-document questions
+618c461 Remove legacy user access control helpers
+2068c7f Document current auth and retrieval security boundary
+bfb3c73 Add retrieval authorization regression test
+8b34550 Gate demo header auth by settings
+e4110dc Migrate authorized retrieval to TrustedPrincipal
 ```
 
-If new commits exist, verify they are expected.
+If newer commits exist, verify they are expected.
 
 ### 2. Show authorized document listing
 
@@ -207,7 +207,7 @@ Expected source:
 Executive_Risk_Memo.txt
 ```
 
-Lower-clearance users should not retrieve or answer from this document.
+Lower-clearance users should not retrieve this document, cite it as a source, or answer with its confidential facts.
 
 ### 8. Show audit events
 
@@ -238,7 +238,7 @@ Demo point:
 
 Short explanation:
 
-> I built an access-aware RAG backend where user identity, clearance, classification, and group/document grants are enforced before vector search and before LLM context construction. That prevents unauthorized chunks from being retrieved or sent to the model in the first place.
+> I built an access-aware RAG backend where request identity is resolved into a server-side TrustedPrincipal, then clearance, classification, and group/document grants are enforced before vector search and before LLM context construction. That prevents unauthorized chunks from being retrieved or sent to the model in the first place.
 
 Security explanation:
 
