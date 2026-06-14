@@ -18,8 +18,8 @@ Authorization is part of the retrieval pipeline itself. It is not delegated to p
 | Database | PostgreSQL 16 |
 | Vector search | pgvector, 1536-dimension embeddings |
 | ORM / migrations | SQLAlchemy 2.0 + Alembic |
-| Embeddings | OpenAI `text-embedding-3-small` behind a provider boundary |
-| Answer model | OpenAI `gpt-4.1-mini` via Responses API |
+| Embeddings | OpenAI `text-embedding-3-small`; provider policy is observed/audited, not enforced yet |
+| Answer model | OpenAI `gpt-4.1-mini` via Responses API; provider policy is observed/audited in RAG |
 | Containers | Docker Compose: `accessaware-api`, `accessaware-db` |
 | Ingestion | `.txt`, `.docx`, and text-based `.pdf` |
 | Tests / evals | Pytest, `smoke-test.ps1`, `eval-rich-demo.ps1` |
@@ -37,6 +37,7 @@ Authorization is part of the retrieval pipeline itself. It is not delegated to p
 | Reranking service | Score authorized candidates with current heuristic logic. |
 | LLM service | Generate grounded answers from authorized context only. |
 | Audit service | Write safe operational metadata without logging sensitive content. |
+| Provider-policy service | Evaluate whether authorized content is allowed for external, enterprise, or local AI processing by operation type. |
 
 ## Main backend flow
 
@@ -60,16 +61,17 @@ user question
   -> dedupe candidates
   -> heuristic rerank authorized candidates
   -> build grounded answer context from authorized chunks only
+  -> evaluate provider/data-egress policy in observe mode
   -> generate answer from authorized context only
   -> return answer + source metadata
-  -> write safe audit metadata
+  -> write safe audit metadata, including provider-policy decision details
 ```
 
 ## Data model snapshot
 
 | Table / concept | Purpose |
 |---|---|
-| `documents` | Filename, content type, source, classification level, SHA-256 hash, timestamps. |
+| `documents` | Filename, content type, source, classification level, provider-policy flags, SHA-256 hash, timestamps. |
 | `document_chunks` | Document FK, chunk index, chunk text, token count, embedding vector. |
 | `users` | Prototype users with email, role, clearance level, active flag. |
 | `groups` | Need-to-know groups such as benefits reviewers, Northwind reviewers, and security reviewers. |
@@ -86,10 +88,71 @@ user question
 | `GET /health/vector` | pgvector health | Confirms vector extension availability. |
 | `GET /documents` | List documents visible to current principal | Uses TrustedPrincipal classification + grant checks. |
 | `GET /documents/{id}` | Read document detail/chunks | Uses TrustedPrincipal classification + grant checks; prevents direct-ID bypass. |
-| `POST /documents/upload` | Upload and ingest supported files | Requires TrustedPrincipal; stores classification/source metadata. |
+| `POST /documents/upload` | Upload and ingest supported files | Requires TrustedPrincipal; stores classification, source, and provider-policy metadata. |
 | `POST /ask/vector` | Return authorized retrieval candidates | Authorization before vector ranking. |
-| `POST /ask/rag` | Return grounded answer and sources | Model sees authorized context only. |
+| `POST /ask/rag` | Return grounded answer and sources | Model sees authorized context only; provider policy is evaluated and audited in observe mode. |
 | `GET /audit-events` | List audit events | Confidential/admin-only prototype endpoint. |
+
+## Provider / data-egress policy boundary
+
+Authorization answers:
+
+```text
+Can this TrustedPrincipal retrieve this document?
+```
+
+Provider policy answers:
+
+```text
+Can this authorized document be processed by this AI provider for this operation?
+```
+
+Current document policy fields:
+
+| Field | Meaning |
+|---|---|
+| `contains_phi` | Document contains PHI or PHI-like regulated data. |
+| `external_ai_approved` | Document is approved for external AI processing, subject to stricter rules. |
+| `requires_local_processing` | Document must use local/private/on-prem processing. |
+
+Current provider modes:
+
+```text
+external
+enterprise
+local
+```
+
+Current operation types:
+
+```text
+embedding
+answer_generation
+reranking
+```
+
+Current RAG behavior is observe-only:
+
+```text
+authorized retrieval
+  -> dedupe source documents
+  -> evaluate provider policy for answer_generation using provider_mode=external
+  -> write provider_policy_* fields to RAG audit metadata
+  -> generate the answer normally
+```
+
+Example observed audit result for a confidential source document:
+
+```text
+provider_policy_mode=observe
+ai_provider_mode=external
+provider_policy_operation=answer_generation
+provider_policy_allowed=false
+provider_policy_reasons=confidential_external_ai_blocked
+provider_policy_document_ids=27
+```
+
+Enforcement and provider routing are future work.
 
 ## Authorization boundary
 
@@ -181,7 +244,8 @@ The current system is intentionally backend-first and local-demo friendly. Produ
 - trusted identity and group claims
 - admin and break-glass roles separated from clearance
 - stricter grant policy for non-public documents
-- provider policy routing
+- provider policy enforce mode and routing
+- embedding-time provider policy checks
 - private/local embedding and answer generation options
 - redaction/de-identification pipeline
 - observability and tracing

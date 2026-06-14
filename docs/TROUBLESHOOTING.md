@@ -70,7 +70,7 @@ If demo header auth appears to work outside demo mode, stop and inspect auth con
 |---|---|---|
 | `OPENAI_API_KEY` warning | Environment variable missing in current PowerShell session. | Set `$env:OPENAI_API_KEY` again; recreate API container if needed. |
 | Weird `curl` output | PowerShell alias instead of real curl binary. | Use `curl.exe`. |
-| JSON body malformed | Bash-style quoting in PowerShell. | Build a hashtable and pipe to `ConvertTo-Json`. |
+| JSON body malformed | Bash-style quoting in PowerShell or inline `curl.exe` JSON. | Use `Invoke-RestMethod` with `ConvertTo-Json`, or write JSON to a temp file and pass `--data-binary "@file.json"`. |
 | Multipart `source` ignored | Sent as query param instead of form field. | Use `-F "source=..."`. |
 | Multipart `classification_level` ignored | Sent as query param instead of form field. | Use `-F "classification_level=..."`. |
 | Script blocked | PowerShell execution policy. | Use `powershell -ExecutionPolicy Bypass -File ...`. |
@@ -79,6 +79,23 @@ If demo header auth appears to work outside demo mode, stop and inspect auth con
 | `ModuleNotFoundError: No module named 'app'` | Script run directly instead of as module or without project path. | Use `docker compose exec api uv run python -m scripts.<script_name>` or set `PYTHONPATH=/app`. |
 | README/doc update too large | Replaced file wholesale instead of surgical edit. | Restore file and update sections carefully. |
 | Demo identity unexpectedly denied | Demo auth settings are missing or disabled. | Confirm `AUTH_MODE=demo` and `DEMO_AUTH_ENABLED=true` for local demo runs. |
+
+## PowerShell curl JSON-file pattern
+
+This avoids PowerShell mangling inline JSON quotes.
+
+```powershell
+@'
+{"question":"What is the Northwind renewal risk rating in the Executive Risk Memo?","source":"rich-demo"}
+'@ | Set-Content -NoNewline .\rag_body.json
+
+curl.exe -X POST "http://localhost:8000/ask/rag" `
+  -H "Content-Type: application/json" `
+  -H "X-User-Email: confidential.user@example.com" `
+  --data-binary "@rag_body.json"
+
+Remove-Item .\rag_body.json
+```
 
 ## PowerShell JSON pattern
 
@@ -103,7 +120,10 @@ curl.exe -X POST "http://localhost:8000/documents/upload" `
   -H "X-User-Email: confidential.user@example.com" `
   -F "file=@sample.docx" `
   -F "source=upload" `
-  -F "classification_level=internal"
+  -F "classification_level=internal" `
+  -F "contains_phi=false" `
+  -F "external_ai_approved=true" `
+  -F "requires_local_processing=false"
 ```
 
 ## Git diff patterns
@@ -123,13 +143,13 @@ git --no-pager diff --unified=80 -- docs
 Stage compact docs:
 
 ```powershell
-git add docs\ARCHITECTURE.md docs\SECURITY.md docs\DEMO.md docs\ROADMAP.md docs\TROUBLESHOOTING.md
+git add README.md docs\ARCHITECTURE.md docs\SECURITY.md docs\DEMO.md docs\ROADMAP.md docs\TROUBLESHOOTING.md
 ```
 
 Commit:
 
 ```powershell
-git commit -m "Update docs for TrustedPrincipal auth flow"
+git commit -m "Update docs for provider policy observe mode"
 ```
 
 ## Replacement checklist

@@ -17,6 +17,10 @@ Done:
 - safe audit logging
 - confidential-only audit listing endpoint
 - provider/model metadata in audit records
+- document provider-policy fields: `contains_phi`, `external_ai_approved`, `requires_local_processing`
+- tested provider-policy decision service for external, enterprise, and local providers
+- upload/list/detail support for provider-policy metadata
+- observe-mode provider-policy audit during `/ask/rag`
 - rich-demo corpus
 - smoke tests and rich-demo evals, including unauthorized high-similarity access checks
 - architecture/security documentation package
@@ -28,13 +32,22 @@ Not done yet:
 - full production ReBAC/Zanzibar-style authorization
 - OCR/scanned PDF support
 - provider policy enforcement/routing
+- embedding-time provider policy enforcement
 - PHI-ready local/private model path
 - observability/tracing
 - async/background ingestion
 
 ## Priority order
 
-### 1. Documentation polish
+### 1. Provider-policy docs and demo polish
+
+The latest provider-policy work should be reflected clearly in README, architecture, security, demo, and roadmap docs.
+
+Goal:
+
+> Make the new distinction obvious: authorization decides who can retrieve content; provider policy decides where authorized content may be processed.
+
+### 2. Documentation polish
 
 Reader-facing docs should stay compact:
 
@@ -48,7 +61,7 @@ docs/TROUBLESHOOTING.md
 
 The purpose is not to document every thought. The purpose is to make the project easy to understand, demo, and discuss in interviews.
 
-### 2. ReBAC / document grant hardening
+### 3. ReBAC / document grant hardening
 
 Current grants work, but production-hardening should add:
 
@@ -64,7 +77,7 @@ Goal:
 
 > classification answers “can this user ever see this sensitivity?” while grants answer “does this user need this specific document?”
 
-### 3. Reranker abstraction
+### 4. Reranker abstraction
 
 Current heuristic reranking is useful and transparent.
 
@@ -82,7 +95,7 @@ Rules:
 - do not send sensitive/PHI chunks to external rerankers unless provider policy allows it
 - keep eval tests stable before changing ranking behavior
 
-### 4. Retrieval eval expansion
+### 5. Retrieval eval expansion
 
 Current evals cover allowed paths, denied paths, multi-document comparisons, and unauthorized high-similarity access checks. Continue adding cases for:
 
@@ -100,7 +113,7 @@ Eval strategy:
 - assert key fragments such as dollar amounts or risk labels
 - do not assert exact model wording
 
-### 5. React demo UI
+### 6. React demo UI
 
 A UI would improve presentation value.
 
@@ -115,27 +128,55 @@ Suggested first UI:
 
 Keep it simple. The backend/security story is the differentiator.
 
-### 6. Provider / PHI policy boundary
+### 7. Provider / PHI policy boundary
 
-Before positioning the project as PHI-ready, add provider routing and data-egress controls.
+Status: foundation and observe mode are implemented.
 
-Needed concepts:
+Done:
 
-- document/provider policy fields
-- external-AI-allowed flag
-- embedding provider decision
-- answer provider decision
-- reranker provider decision
+- document/provider policy fields:
+  - `contains_phi`
+  - `external_ai_approved`
+  - `requires_local_processing`
+- provider modes:
+  - `external`
+  - `enterprise`
+  - `local`
+- operation types:
+  - `embedding`
+  - `answer_generation`
+  - `reranking`
+- tested provider-policy decision service
+- upload provider-policy metadata
+- list/detail provider-policy metadata
+- upload audit metadata for provider-policy fields
+- `/ask/rag` observe-mode provider-policy audit for answer generation
+
+Current behavior:
+
+```text
+authorized retrieval
+  -> provider policy evaluated in observe mode
+  -> provider_policy_* fields written to RAG audit details
+  -> answer still generated normally
+```
+
+Next:
+
+- `PROVIDER_POLICY_MODE=off|observe|enforce`
+- `AI_PROVIDER_MODE=external|enterprise|local`
+- enforce mode for RAG answer generation
+- embedding-time provider policy
+- reranker provider policy
 - local/private model route
 - retrieval-only mode
 - redaction/de-identification pipeline
-- audit events for provider decisions
 
 Core idea:
 
 > Access control decides who can retrieve content. Provider policy decides where that content can be processed.
 
-### 7. Token-based chunking
+### 8. Token-based chunking
 
 Current paragraph/sentence-aware character chunking is acceptable for the prototype.
 
@@ -152,7 +193,7 @@ Risk:
 - changing chunking may shift retrieval/eval outputs
 - update evals carefully
 
-### 8. OCR / scanned PDFs
+### 9. OCR / scanned PDFs
 
 Text-based PDF support is done.
 
@@ -166,7 +207,7 @@ OCR adds:
 - possible PHI handling issues
 - more expensive processing
 
-### 9. Observability
+### 10. Observability
 
 Production-minded observability should track:
 
@@ -213,11 +254,13 @@ Production should separate:
 - break-glass access
 - audit reviewer role
 
-### Provider policy not fully enforced yet
+### Provider policy is observe-only
 
-The project has the right provider-boundary design, but policy-based routing is still future work.
+The project now has provider-policy fields, a tested decision service, upload metadata, and observe-mode RAG audit.
 
-Until that exists, do not claim PHI readiness.
+Hard enforcement and provider routing are still future work.
+
+Until enforce mode, embedding-time policy, redaction, and local/private model paths exist, do not claim PHI readiness.
 
 ### Text-based PDF only
 
@@ -250,5 +293,5 @@ Avoid:
 - adding GraphRAG before the current retrieval story is polished
 - adding Ory Keto/OpenFGA before hardening the SQL-native grant model
 - adding OCR before UI/security/doc polish
-- claiming PHI readiness before provider routing exists
+- claiming PHI readiness before provider-policy enforcement, embedding-time controls, redaction, and local/private routing exist
 - overengineering Kubernetes/Helm before the project is demoable

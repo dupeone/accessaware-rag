@@ -12,10 +12,14 @@ Current checkpoint:
 
 ```text
 Working tree: clean at checkpoint
-Unit tests: 41 passed
+Current HEAD: 98fa6eb Add provider policy observe audit for RAG
+Unit tests: 54 passed
 Smoke tests: passed
 Rich-demo evals: passed
+Manual provider-policy upload/list/cleanup: passed
+Manual provider-policy observe audit: passed
 Current auth boundary: TrustedPrincipal
+Provider policy mode: observe
 Core invariant: authorization before retrieval, ranking, context construction, and model generation
 ```
 
@@ -31,6 +35,7 @@ This is a local development prototype. It currently supports:
 - Token counts on uploaded chunks
 - Source metadata on uploaded documents
 - Classification metadata on documents
+- Provider/data-egress policy metadata on documents: `contains_phi`, `external_ai_approved`, `requires_local_processing`
 - Server-side `TrustedPrincipal` boundary for endpoint and retrieval authorization
 - User clearance-based retrieval filtering plus group/document grant enforcement
 - Grounded RAG answers with source metadata
@@ -44,6 +49,8 @@ This is a local development prototype. It currently supports:
 - PowerShell smoke test script for the core local demo flow
 - Confidential-only audit event listing endpoint
 - Provider/model metadata in safe audit records
+- Tested provider-policy decision service for external, enterprise, and local provider modes
+- Observe-mode provider-policy audit during `/ask/rag`
 - Rich demo corpus and retrieval eval script, including unauthorized high-similarity access checks
 - Architecture and security documentation under `docs/`
 
@@ -182,6 +189,10 @@ Documents store metadata such as:
 - content type
 - source
 - classification level
+- provider/data-egress policy flags:
+  - `contains_phi`
+  - `external_ai_approved`
+  - `requires_local_processing`
 - SHA-256 hash
 
 Chunks store:
@@ -226,6 +237,9 @@ Current upload metadata includes:
 
 - `classification_level`
 - `source`
+- `contains_phi`
+- `external_ai_approved`
+- `requires_local_processing`
 
 Example source values used in local testing:
 
@@ -273,7 +287,7 @@ Returns authorized vector search results with source metadata.
 POST /ask/rag
 ```
 
-Retrieves authorized context, generates a grounded answer, returns source metadata, and writes an audit event.
+Retrieves authorized context, evaluates provider/data-egress policy in observe mode, generates a grounded answer, returns source metadata, and writes an audit event.
 
 ### Audit Events
 
@@ -505,29 +519,93 @@ Which embedding model and answer model were configured?
 What retrieval limit and access-control mode were used?
 ```
 
+Provider-policy observe metadata is also included in RAG audit records:
+
+```text
+provider_policy_mode=observe
+ai_provider_mode=external
+provider_policy_operation=answer_generation
+provider_policy_allowed=false
+provider_policy_reasons=confidential_external_ai_blocked
+provider_policy_document_ids=27
+```
+
+This means the system can audit when authorized context would be disallowed for the configured AI provider without blocking answers yet.
+
 Audit events can be listed through `GET /audit-events` by confidential users for local review.
 
 ## PHI and Provider Boundary
 
-This prototype currently enforces authorization before retrieval, but answer generation still sends authorized retrieved context to the configured LLM provider.
+Access control answers:
 
-For real regulated or PHI-capable use, access control is necessary but not sufficient. The system should add a provider boundary before production use with sensitive data.
+```text
+Who is allowed to retrieve this content?
+```
 
-Future production-oriented controls should include:
+Provider policy answers a different question:
 
-- local/private LLM support
-- approved enterprise provider configuration
-- classification-based model routing
-- policy flags that block external LLM calls for PHI or highly sensitive material
-- redaction or de-identification before chunking and embedding when required
-- post-retrieval scrubbing before prompt construction when required
+```text
+Where is authorized content allowed to be processed?
+```
+
+This project now has a provider/data-egress policy foundation:
+
+- document-level fields:
+  - `contains_phi`
+  - `external_ai_approved`
+  - `requires_local_processing`
+- provider modes:
+  - `external`
+  - `enterprise`
+  - `local`
+- operation types:
+  - `embedding`
+  - `answer_generation`
+  - `reranking`
+- tested provider-policy decision service
+- upload/list/detail support for provider-policy metadata
+- observe-mode provider-policy audit during `/ask/rag`
+
+Current observe-mode behavior:
+
+```text
+authorized retrieval
+  -> evaluate provider policy for distinct source documents
+  -> write provider-policy decision metadata to the RAG audit event
+  -> still generate the answer normally
+```
+
+Example manual verification:
+
+```text
+confidential user asks about Executive_Risk_Memo
+  -> authorization allows retrieval
+  -> provider policy observes external answer generation would be blocked
+  -> audit records confidential_external_ai_blocked
+  -> answer still returns because mode is observe
+```
+
+Current limitation:
+
+> Provider policy is observed and audited, but not yet enforced.
 
 Target production rule:
 
 ```text
 public/internal content may use an external provider only if configuration permits
-restricted/confidential/PHI content should require a private/local provider or return a policy-blocked response
+restricted/confidential/PHI content should require an approved enterprise/private/local provider or return a policy-blocked response
 ```
+
+Future production-oriented controls should include:
+
+- provider-policy enforce mode
+- local/private LLM support
+- approved enterprise provider configuration
+- classification-based model routing
+- embedding-time provider policy
+- reranker provider policy
+- redaction or de-identification before chunking and embedding when required
+- post-retrieval scrubbing before prompt construction when required
 
 ## Current Limitations
 
@@ -546,6 +624,7 @@ Known limitations:
 - No React UI yet.
 - Smoke tests and rich-demo evals cover important local flows, including unauthorized high-similarity access checks, but broader automated test coverage is still limited.
 - No deployment hardening yet.
+- Provider policy is observe-only; no hard enforcement or provider routing yet.
 - No PHI/private-model routing yet.
 - No observability/OpenTelemetry yet.
 
@@ -553,14 +632,17 @@ Known limitations:
 
 Near-term roadmap:
 
-1. Harden ReBAC/document grants with direct user grant tests, denied edge cases, and clearer production admin behavior.
-2. Add a reranker abstraction so future local/API rerankers can be plugged in cleanly.
-3. Expand retrieval eval coverage for broad summaries, ambiguous source names, and same-question/different-user behavior.
-4. Add React demo UI.
-5. Add PHI/private-model routing and provider policy controls.
-6. Add token-aware chunking with paragraph/sentence boundary awareness.
-7. Add OCR support for scanned/image-only PDFs if needed.
-8. Add observability/OpenTelemetry.
+1. Document the provider/data-egress policy boundary across README and docs.
+2. Add provider-policy enforce mode for `/ask/rag`, behind configuration.
+3. Add embedding-time provider policy so PHI/local-only documents are not sent to external embedding providers.
+4. Harden ReBAC/document grants with direct user grant tests, denied edge cases, and clearer production admin behavior.
+5. Add a reranker abstraction so future local/API rerankers can be plugged in cleanly.
+6. Expand retrieval eval coverage for broad summaries, ambiguous source names, and same-question/different-user behavior.
+7. Add React demo UI.
+8. Add PHI/private-model routing and provider policy controls.
+9. Add token-aware chunking with paragraph/sentence boundary awareness.
+10. Add OCR support for scanned/image-only PDFs if needed.
+11. Add observability/OpenTelemetry.
 
 Retrieval and chunking roadmap:
 
@@ -662,10 +744,11 @@ grounded answers
 safe fallback behavior
 source citations
 privacy-conscious auditability
+provider/data-egress policy observe auditing
 realistic document ingestion
 retrieval-quality improvement without weakening access control
 ```
 
 The main engineering lesson so far:
 
-> Secure RAG is not only about the prompt. The authorization boundary has to exist before retrieval results are sent to the model.
+> Secure RAG is not only about the prompt. The authorization boundary has to exist before retrieval results are sent to the model, and provider/data-egress policy has to decide where authorized content may be processed.

@@ -10,6 +10,7 @@ It should prove four things:
 2. retrieval quality works across multiple related documents
 3. lower-clearance users get grounded fallback instead of leaked sources or answers
 4. audit metadata shows what happened without logging sensitive content
+5. provider-policy observe mode records when authorized context would be blocked for external AI processing
 
 ## Start / health check
 
@@ -83,14 +84,14 @@ git status
 git log --oneline -5
 ```
 
-Expected recent checkpoint should include the TrustedPrincipal security cleanup work, such as:
+Expected recent checkpoint should include the TrustedPrincipal and provider-policy work, such as:
 
 ```text
-618c461 Remove legacy user access control helpers
-2068c7f Document current auth and retrieval security boundary
-bfb3c73 Add retrieval authorization regression test
-8b34550 Gate demo header auth by settings
-e4110dc Migrate authorized retrieval to TrustedPrincipal
+98fa6eb Add provider policy observe audit for RAG
+f5c0417 Add upload provider policy metadata
+90f6e96 Add provider policy decision service
+869c305 Add document provider policy fields
+b0e1e4e Add principal access audit details test
 ```
 
 If newer commits exist, verify they are expected.
@@ -209,7 +210,40 @@ Executive_Risk_Memo.txt
 
 Lower-clearance users should not retrieve this document, cite it as a source, or answer with its confidential facts.
 
-### 8. Show audit events
+### 8. Show provider-policy observe audit
+
+Confidential prototype admin:
+
+```powershell
+@'
+{"question":"What is the Northwind renewal risk rating in the Executive Risk Memo?","source":"rich-demo"}
+'@ | Set-Content -NoNewline .\rag_body.json
+
+curl.exe -X POST "http://localhost:8000/ask/rag" `
+  -H "Content-Type: application/json" `
+  -H "X-User-Email: confidential.user@example.com" `
+  --data-binary "@rag_body.json"
+
+curl.exe -H "X-User-Email: confidential.user@example.com" "http://localhost:8000/audit-events?event_type=RAG_QUESTION_ASKED&limit=3"
+
+Remove-Item .\rag_body.json
+```
+
+Expected latest audit details should include:
+
+```text
+provider_policy_mode=observe
+ai_provider_mode=external
+provider_policy_operation=answer_generation
+provider_policy_allowed=false
+provider_policy_reasons=confidential_external_ai_blocked
+```
+
+Demo point:
+
+> Authorization allowed the confidential user to retrieve the memo, but provider policy observed that this confidential context should not be externally processed. Observe mode audits the block reason without changing the answer yet.
+
+### 9. Show audit events
 
 Confidential/admin user:
 
@@ -226,6 +260,7 @@ Show that audit records include safe metadata such as:
 - source document IDs/classifications
 - top chunk IDs
 - provider/model metadata
+- provider-policy observe metadata
 - retrieval limits
 - access-control mode
 - denied reason when relevant
@@ -247,3 +282,7 @@ Security explanation:
 Retrieval-quality explanation:
 
 > I improved quality by combining authorized vector candidates, authorized keyword candidates, neighbor expansion, heuristic reranking, source dedupe, and eval tests for same-question/different-user behavior.
+
+Provider-policy explanation:
+
+> I separated authorization from data-egress policy. A principal may be authorized to retrieve a document, but the system can still audit whether that authorized content is allowed for external, enterprise, or local AI processing. Today it runs in observe mode for RAG answer generation; enforcement is the next step.
