@@ -22,6 +22,12 @@ from app.services.document_text import extract_document_text
 from app.services.embeddings import embed_text, EMBEDDING_MODEL
 from app.services.llm import CHAT_MODEL, generate_answer
 from app.services.principal import TrustedPrincipal, resolve_principal_from_user
+from app.services.provider_policy import (
+    OPERATION_ANSWER_GENERATION,
+    PROVIDER_MODE_EXTERNAL,
+    DocumentProviderPolicy,
+    evaluate_provider_policy,
+)
 from app.services.retrieval import retrieve_authorized_chunks
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
@@ -109,6 +115,72 @@ def build_deduped_sources(results: list[tuple[DocumentChunk, Document]]) -> list
         )
 
     return sources
+
+def build_provider_policy_observe_audit_details(
+    results: list[tuple[DocumentChunk, Document]],
+) -> str:
+    documents_by_id: dict[int, Document] = {}
+
+    for _chunk, document in results:
+        documents_by_id[document.id] = document
+
+    if not documents_by_id:
+        return (
+            "provider_policy_mode=observe; "
+            f"ai_provider_mode={PROVIDER_MODE_EXTERNAL}; "
+            f"provider_policy_operation={OPERATION_ANSWER_GENERATION}; "
+            "provider_policy_allowed=true; "
+            "provider_policy_reasons=none; "
+            "provider_policy_document_ids=none"
+        )
+
+    decisions = []
+
+    for document in documents_by_id.values():
+        decision = evaluate_provider_policy(
+            DocumentProviderPolicy(
+                classification_level=document.classification_level,
+                contains_phi=document.contains_phi,
+                external_ai_approved=document.external_ai_approved,
+                requires_local_processing=document.requires_local_processing,
+            ),
+            provider_mode=PROVIDER_MODE_EXTERNAL,
+            operation=OPERATION_ANSWER_GENERATION,
+        )
+
+        decisions.append((document, decision))
+
+    blocked_decisions = [
+        (document, decision)
+        for document, decision in decisions
+        if not decision.allowed
+    ]
+
+    provider_policy_allowed = not blocked_decisions
+
+    provider_policy_reasons = sorted(
+        {
+            decision.reason
+            for _document, decision in blocked_decisions
+        }
+    )
+
+    provider_policy_document_ids = sorted(
+        {
+            document.id
+            for document, decision in blocked_decisions
+            if not decision.allowed
+        }
+    )
+
+    return (
+        "provider_policy_mode=observe; "
+        f"ai_provider_mode={PROVIDER_MODE_EXTERNAL}; "
+        f"provider_policy_operation={OPERATION_ANSWER_GENERATION}; "
+        f"provider_policy_allowed={str(provider_policy_allowed).lower()}; "
+        f"provider_policy_reasons={','.join(provider_policy_reasons) if provider_policy_reasons else 'none'}; "
+        f"provider_policy_document_ids={','.join(str(document_id) for document_id in provider_policy_document_ids) if provider_policy_document_ids else 'none'}"
+    )
 
 @app.get("/health")
 def health_check():
@@ -944,6 +1016,7 @@ def ask_rag(
     results = retrieval.results
     allowed_classifications = retrieval.allowed_classifications
     audit_details = retrieval.audit_details
+    provider_policy_audit_details = build_provider_policy_observe_audit_details(results)
 
     if not results:
         write_audit_event(
@@ -955,6 +1028,7 @@ def ask_rag(
                 route="POST /ask/rag",
                 details=(
                     f"{audit_details}; "
+                    f"{provider_policy_audit_details}; "
                     f"provider=openai; "
                     f"embedding_model={EMBEDDING_MODEL}; "
                     f"answer_model={CHAT_MODEL}; "
@@ -1002,6 +1076,7 @@ def ask_rag(
             route="POST /ask/rag",
             details=(
                 f"{audit_details}; "
+                f"{provider_policy_audit_details}; "
                 f"provider=openai; "
                 f"embedding_model={EMBEDDING_MODEL}; "
                 f"answer_model={CHAT_MODEL}; "
