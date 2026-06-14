@@ -633,7 +633,11 @@ def cleanup_documents(
     }
 
 @app.delete("/documents/{document_id}")
-def delete_document(document_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def delete_document(
+    document_id: int,
+    principal: TrustedPrincipal = Depends(get_current_principal),
+    db: Session = Depends(get_db),
+):
     document = (
         db.query(Document)
         .filter(Document.id == document_id)
@@ -643,20 +647,22 @@ def delete_document(document_id: int, current_user: User = Depends(get_current_u
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
     
-    if current_user.clearance_level != "confidential":
+    if principal.clearance_level != "confidential":
         write_audit_event(
             db,
             AuditEventCreate(
                 event_type="ACCESS_DENIED",
                 status="denied",
-                user_email=current_user.email,
-                user_id=current_user.id,
+                user_email=principal.email,
+                user_id=principal.user_id,
                 route="DELETE /documents/{document_id}",
                 details=(
                     f"reason=delete_requires_confidential_clearance; "
                     f"document_id={document.id}; "
                     f"document_classification={document.classification_level}; "
-                    f"user_clearance={current_user.clearance_level}"
+                    f"user_clearance={principal.clearance_level}; "
+                    f"auth_source={principal.auth_source}; "
+                    f"is_demo_identity={str(principal.is_demo_identity).lower()}"
                 ),
             ),
         )
@@ -676,13 +682,15 @@ def delete_document(document_id: int, current_user: User = Depends(get_current_u
         db,
         AuditEventCreate(
             event_type="DOCUMENT_DELETED",
-            user_email=current_user.email,
-            user_id=current_user.id,
+            user_email=principal.email,
+            user_id=principal.user_id,
             route="DELETE /documents/{document_id}",
             details=(
                 f"document_id={document_id}; "
                 f"classification_level={document_classification}; "
-                f"source={document_source}"
+                f"source={document_source}; "
+                f"auth_source={principal.auth_source}; "
+                f"is_demo_identity={str(principal.is_demo_identity).lower()}"
             ),
         ),
     )
