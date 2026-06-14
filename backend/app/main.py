@@ -184,6 +184,9 @@ async def upload_document(
     file: UploadFile = File(...),
     classification_level: str = Form("internal"),
     source: str = Form("upload"),
+    contains_phi: bool = Form(False),
+    external_ai_approved: bool = Form(True),
+    requires_local_processing: bool = Form(False),
     principal: TrustedPrincipal = Depends(get_current_principal),
     db: Session = Depends(get_db),
 ):
@@ -228,6 +231,9 @@ async def upload_document(
         content_type=file.content_type,
         source=source,
         classification_level=classification_level,
+        contains_phi=contains_phi,
+        external_ai_approved=external_ai_approved,
+        requires_local_processing=requires_local_processing,
         sha256_hash=hashlib.sha256(file_bytes).hexdigest(),
     )
 
@@ -262,6 +268,9 @@ async def upload_document(
                 f"document_id={document.id}; "
                 f"classification_level={document.classification_level}; "
                 f"source={document.source}; "
+                f"contains_phi={str(document.contains_phi).lower()}; "
+                f"external_ai_approved={str(document.external_ai_approved).lower()}; "
+                f"requires_local_processing={str(document.requires_local_processing).lower()}; "
                 f"chunks_created={len(document_chunks)}; "
                 f"auth_source={principal.auth_source}; "
                 f"is_demo_identity={str(principal.is_demo_identity).lower()}"
@@ -276,9 +285,12 @@ async def upload_document(
         "content_type": document.content_type,
         "source": document.source,
         "classification_level": document.classification_level,
+        "contains_phi": document.contains_phi,
+        "external_ai_approved": document.external_ai_approved,
+        "requires_local_processing": document.requires_local_processing,
         "sha256_hash": document.sha256_hash,
         "chunks_created": len(document_chunks),
-    } 
+    }
 
 @app.get("/documents")
 def list_documents(
@@ -345,6 +357,9 @@ def list_documents(
                 "content_type": document.content_type,
                 "source": document.source,
                 "classification_level": document.classification_level,
+                "contains_phi": document.contains_phi,
+                "external_ai_approved": document.external_ai_approved,
+                "requires_local_processing": document.requires_local_processing,
                 "sha256_hash": document.sha256_hash,
                 "created_at": document.created_at,
                 "updated_at": document.updated_at,
@@ -493,6 +508,9 @@ def get_document(
         "content_type": document.content_type,
         "source": document.source,
         "classification_level": document.classification_level,
+        "contains_phi": document.contains_phi,
+        "external_ai_approved": document.external_ai_approved,
+        "requires_local_processing": document.requires_local_processing,
         "chunks": [
             {
                 "id": chunk.id,
@@ -549,7 +567,7 @@ def cleanup_documents(
             status_code=400,
             detail="Set confirm=true to cleanup matching documents",
         )
-    
+
     if source is None and classification_level is None:
         audit_cleanup_blocked("missing_scope")
         raise HTTPException(
@@ -654,7 +672,7 @@ def delete_document(
 
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
-    
+
     if principal.clearance_level != "confidential":
         write_audit_event(
             db,
