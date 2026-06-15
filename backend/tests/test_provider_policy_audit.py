@@ -1,4 +1,4 @@
-from app.main import build_provider_policy_observe_audit_details
+from app.services.provider_policy import build_provider_policy_observe_audit_details
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 

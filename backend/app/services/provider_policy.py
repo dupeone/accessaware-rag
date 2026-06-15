@@ -1,5 +1,8 @@
 from dataclasses import dataclass
 
+from app.models.document import Document
+from app.models.document_chunk import DocumentChunk
+
 
 PROVIDER_MODE_EXTERNAL = "external"
 PROVIDER_MODE_ENTERPRISE = "enterprise"
@@ -108,4 +111,73 @@ def evaluate_provider_policy(
     return ProviderPolicyDecision(
         allowed=True,
         reason="provider_policy_allowed",
+    )
+
+
+def build_provider_policy_observe_audit_details(
+    results: list[tuple[DocumentChunk, Document]],
+    provider_policy_mode: str,
+    ai_provider_mode: str,
+) -> str:
+    documents_by_id: dict[int, Document] = {}
+
+    for _chunk, document in results:
+        documents_by_id[document.id] = document
+
+    if not documents_by_id:
+        return (
+            f"provider_policy_mode={provider_policy_mode}; "
+            f"ai_provider_mode={ai_provider_mode}; "
+            f"provider_policy_operation={OPERATION_ANSWER_GENERATION}; "
+            "provider_policy_allowed=true; "
+            "provider_policy_reasons=none; "
+            "provider_policy_document_ids=none"
+        )
+
+    decisions = []
+
+    for document in documents_by_id.values():
+        decision = evaluate_provider_policy(
+            DocumentProviderPolicy(
+                classification_level=document.classification_level,
+                contains_phi=document.contains_phi,
+                external_ai_approved=document.external_ai_approved,
+                requires_local_processing=document.requires_local_processing,
+            ),
+            provider_mode=ai_provider_mode,
+            operation=OPERATION_ANSWER_GENERATION,
+        )
+
+        decisions.append((document, decision))
+
+    blocked_decisions = [
+        (document, decision)
+        for document, decision in decisions
+        if not decision.allowed
+    ]
+
+    provider_policy_allowed = not blocked_decisions
+
+    provider_policy_reasons = sorted(
+        {
+            decision.reason
+            for _document, decision in blocked_decisions
+        }
+    )
+
+    provider_policy_document_ids = sorted(
+        {
+            document.id
+            for document, decision in blocked_decisions
+            if not decision.allowed
+        }
+    )
+
+    return (
+        f"provider_policy_mode={provider_policy_mode}; "
+        f"ai_provider_mode={ai_provider_mode}; "
+        f"provider_policy_operation={OPERATION_ANSWER_GENERATION}; "
+        f"provider_policy_allowed={str(provider_policy_allowed).lower()}; "
+        f"provider_policy_reasons={','.join(provider_policy_reasons) if provider_policy_reasons else 'none'}; "
+        f"provider_policy_document_ids={','.join(str(document_id) for document_id in provider_policy_document_ids) if provider_policy_document_ids else 'none'}"
     )
