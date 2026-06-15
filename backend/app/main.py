@@ -118,6 +118,8 @@ def build_deduped_sources(results: list[tuple[DocumentChunk, Document]]) -> list
 
 def build_provider_policy_observe_audit_details(
     results: list[tuple[DocumentChunk, Document]],
+    provider_policy_mode: str,
+    ai_provider_mode: str,
 ) -> str:
     documents_by_id: dict[int, Document] = {}
 
@@ -126,8 +128,8 @@ def build_provider_policy_observe_audit_details(
 
     if not documents_by_id:
         return (
-            "provider_policy_mode=observe; "
-            f"ai_provider_mode={PROVIDER_MODE_EXTERNAL}; "
+            f"provider_policy_mode={provider_policy_mode}; "
+            f"ai_provider_mode={ai_provider_mode}; "
             f"provider_policy_operation={OPERATION_ANSWER_GENERATION}; "
             "provider_policy_allowed=true; "
             "provider_policy_reasons=none; "
@@ -144,7 +146,7 @@ def build_provider_policy_observe_audit_details(
                 external_ai_approved=document.external_ai_approved,
                 requires_local_processing=document.requires_local_processing,
             ),
-            provider_mode=PROVIDER_MODE_EXTERNAL,
+            provider_mode=ai_provider_mode,
             operation=OPERATION_ANSWER_GENERATION,
         )
 
@@ -174,8 +176,8 @@ def build_provider_policy_observe_audit_details(
     )
 
     return (
-        "provider_policy_mode=observe; "
-        f"ai_provider_mode={PROVIDER_MODE_EXTERNAL}; "
+        f"provider_policy_mode={provider_policy_mode}; "
+        f"ai_provider_mode={ai_provider_mode}; "
         f"provider_policy_operation={OPERATION_ANSWER_GENERATION}; "
         f"provider_policy_allowed={str(provider_policy_allowed).lower()}; "
         f"provider_policy_reasons={','.join(provider_policy_reasons) if provider_policy_reasons else 'none'}; "
@@ -1016,7 +1018,11 @@ def ask_rag(
     results = retrieval.results
     allowed_classifications = retrieval.allowed_classifications
     audit_details = retrieval.audit_details
-    provider_policy_audit_details = build_provider_policy_observe_audit_details(results)
+    provider_policy_audit_details = build_provider_policy_observe_audit_details(
+        results,
+        provider_policy_mode=settings.provider_policy_mode,
+        ai_provider_mode=settings.ai_provider_mode,
+    )
 
     if not results:
         write_audit_event(

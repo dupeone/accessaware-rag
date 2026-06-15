@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     auth_mode: str = "demo"
     demo_auth_enabled: bool = True
 
+    provider_policy_mode: str = "observe"
+    ai_provider_mode: str = "external"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
