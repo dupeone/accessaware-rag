@@ -327,6 +327,12 @@ async def upload_document(
                 f"external_ai_approved={str(document.external_ai_approved).lower()}; "
                 f"requires_local_processing={str(document.requires_local_processing).lower()}; "
                 f"chunks_created={len(document_chunks)}; "
+                f"provider_policy_mode={settings.provider_policy_mode}; "
+                f"ai_provider_mode={settings.ai_provider_mode}; "
+                f"provider_policy_operation={OPERATION_EMBEDDING}; "
+                f"provider_policy_allowed={str(embedding_provider_policy_decision.allowed).lower()}; "
+                f"provider_policy_reason={embedding_provider_policy_decision.reason}; "
+                "provider_policy_enforced=false; "
                 f"auth_source={principal.auth_source}; "
                 f"is_demo_identity={str(principal.is_demo_identity).lower()}"
             ),
