@@ -49,7 +49,7 @@ Current proof points:
 | Prompt injection | Retrieved text tries to override instructions or reveal data. | Retrieve only authorized context; require grounded answers. |
 | Over-broad clearance | A user has clearance but no business need for a document. | Add group/document grants as a need-to-know layer. |
 | Sensitive audit logs | Logs accidentally store prompts, answers, chunks, PHI, or secrets. | Log safe metadata only. |
-| External provider exposure | Authorized sensitive chunks are sent to an external model. | Current provider-policy metadata, decision service, and observe-mode audit; future enforce mode, routing, and private/local model options. |
+| External provider exposure | Authorized sensitive chunks are sent to an external model. | Provider-policy metadata, decision service, upload-time embedding gate, RAG answer-generation gate, observe/enforce modes, and audit; future routing and private/local model options. |
 
 ## Access model
 
@@ -155,8 +155,8 @@ resolve demo/local identity when enabled
   -> expand neighbors inside authorized documents
   -> rerank authorized chunks
   -> build context from authorized chunks only
-  -> evaluate provider/data-egress policy in observe mode
-  -> send authorized context to model
+  -> evaluate provider/data-egress policy for answer_generation
+  -> send authorized context to model only when policy mode allows it
   -> audit safe metadata, including provider-policy decision fields
 ```
 
@@ -221,7 +221,7 @@ Useful audit metadata:
 | `provider` / `embedding_model` / `answer_model` | Tracks model/provider usage. |
 | `provider_policy_mode` | Shows whether provider policy ran in off, observe, or enforce mode. |
 | `ai_provider_mode` | Shows the configured provider category such as external, enterprise, or local. |
-| `provider_policy_operation` | Shows the operation being evaluated, such as answer generation. |
+| `provider_policy_operation` | Shows the operation being evaluated, such as embedding or answer generation. |
 | `provider_policy_allowed` | Shows whether the retrieved authorized context would be allowed for that provider/operation. |
 | `provider_policy_reasons` | Shows policy reasons such as `confidential_external_ai_blocked`. |
 | `provider_policy_document_ids` | Identifies affected documents without logging content. |
@@ -304,18 +304,25 @@ Current implemented foundation:
 | Upload/list/detail provider metadata | Implemented. |
 | Upload audit metadata | Implemented. |
 | RAG observe-mode provider-policy audit | Implemented. |
-| Hard enforcement | Future work. |
+| Upload-time embedding enforcement | Implemented. |
+| RAG answer-generation enforcement | Implemented. |
 | Provider routing | Future work. |
 | Local/private model path | Future work. |
 
-Current RAG observe-mode flow:
+Current provider-policy flows:
 
 ```text
-authorized retrieval
+upload-time embedding
+  -> evaluate provider policy from declared document metadata with operation=embedding
+  -> observe mode audits and continues
+  -> enforce mode blocks before file read, extraction, chunking, embedding, or storage
+
+RAG answer generation
+  -> authorized retrieval
   -> dedupe source documents
-  -> evaluate provider policy for provider_mode=external and operation=answer_generation
-  -> write provider_policy_* fields to RAG audit metadata
-  -> generate answer normally
+  -> evaluate provider policy for configured ai_provider_mode and operation=answer_generation
+  -> observe mode audits and answers normally
+  -> enforce mode returns safe fallback without calling the answer model
 ```
 
 Observed confidential example:
@@ -333,19 +340,17 @@ Important distinction:
 
 > A user can be authorized to retrieve a document while the document is still not approved for external AI processing.
 
-Future enforcement should add:
+Future production work should add:
 
-- `PROVIDER_POLICY_MODE=off|observe|enforce`
-- `AI_PROVIDER_MODE=external|enterprise|local`
-- answer-generation blocking in enforce mode
-- embedding-time provider policy checks
+- provider routing for `external|enterprise|local`
+- local/private embedding and answer-generation implementations
 - reranker provider policy checks
 - local/private model routing
 - retrieval-only mode
 - redaction/de-identification before model calls when required
 - explicit provider-policy blocked audit events
 
-Until enforcement, local/private models, and redaction controls exist, the project should not be described as PHI-ready.
+Even with upload-time embedding and answer-generation enforcement, the project should not be described as PHI-ready until local/private providers, redaction/de-identification, production authentication, and compliance validation exist.
 
 ## Security limitations
 
@@ -354,7 +359,6 @@ Current limitations to avoid overclaiming:
 - prototype identity via gated `X-User-Email` demo auth, not real JWT/OIDC auth
 - confidential user behaves as demo admin
 - no full production-grade ReBAC/Zanzibar model yet
-- provider policy is observed and audited but not yet enforced
-- provider routing is designed but not fully implemented
-- not PHI-ready until provider enforcement, embedding-time controls, redaction, and local/private model paths exist
+- provider policy is enforced for upload-time embedding and RAG answer generation, but provider routing is not fully implemented
+- not PHI-ready until local/private model paths, redaction/de-identification, production auth, and compliance validation exist
 - audit safety depends on discipline when adding new event details

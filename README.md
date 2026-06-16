@@ -12,15 +12,15 @@ Current checkpoint:
 
 ```text
 Working tree: clean at checkpoint
-Current HEAD: 98fa6eb Add provider policy observe audit for RAG
-Unit tests: 54 passed
-Smoke tests: passed
-Rich-demo evals: passed
-Manual provider-policy upload/list/cleanup: passed
-Manual provider-policy observe audit: passed
+Current HEAD: 4130b63 Add upload provider policy enforcement test
+Unit tests: 58 passed
+Smoke tests: passed at prior checkpoint
+Rich-demo evals: passed at prior checkpoint
 Current auth boundary: TrustedPrincipal
-Provider policy mode: observe
+Provider policy mode: off | observe | enforce
+Configured AI provider mode: external | enterprise | local
 Core invariant: authorization before retrieval, ranking, context construction, and model generation
+Provider-policy invariant: configured provider eligibility is evaluated before upload-time embedding and before RAG answer generation
 ```
 
 This is a local development prototype. It currently supports:
@@ -31,7 +31,7 @@ This is a local development prototype. It currently supports:
 - OpenAI answer generation
 - Plain text, Word, and text-based PDF document upload
 - Text extraction for `.txt`, `.docx`, and text-extractable `.pdf` files
-- Document chunking and embedding
+- Document chunking and embedding with upload-time provider-policy gating
 - Token counts on uploaded chunks
 - Source metadata on uploaded documents
 - Classification metadata on documents
@@ -43,14 +43,14 @@ This is a local development prototype. It currently supports:
 - RAG answer endpoint
 - Document listing endpoint
 - Document deletion endpoint for confidential users
-- Audit logging for document and question activity
+- Audit logging for document upload, provider-policy blocks, and question activity
 - Neighbor chunk expansion and simple local reranking
 - Hybrid retrieval first slice using authorized keyword candidates
 - PowerShell smoke test script for the core local demo flow
 - Confidential-only audit event listing endpoint
 - Provider/model metadata in safe audit records
 - Tested provider-policy decision service for external, enterprise, and local provider modes
-- Observe-mode provider-policy audit during `/ask/rag`
+- Provider-policy observe/enforce controls for `/ask/rag` answer generation
 - Rich demo corpus and retrieval eval script, including unauthorized high-similarity access checks
 - Architecture and security documentation under `docs/`
 
@@ -223,7 +223,7 @@ Basic API health check.
 POST /documents/upload
 ```
 
-Uploads a supported document file, extracts text, chunks it, embeds each chunk, stores document metadata, and writes an audit event.
+Uploads a supported document file, evaluates embedding provider-policy eligibility from request metadata, then extracts text, chunks it, embeds each chunk, stores document metadata, and writes an audit event when allowed. In enforce mode, provider-policy-blocked uploads are rejected before file content is read, extracted, chunked, embedded, or stored.
 
 Currently supported formats:
 
@@ -287,7 +287,7 @@ Returns authorized vector search results with source metadata.
 POST /ask/rag
 ```
 
-Retrieves authorized context, evaluates provider/data-egress policy in observe mode, generates a grounded answer, returns source metadata, and writes an audit event.
+Retrieves authorized context, evaluates provider/data-egress policy for answer generation, generates a grounded answer when allowed, returns source metadata, and writes an audit event. In enforce mode, provider-policy-blocked answer generation returns a safe fallback without calling the answer model.
 
 ### Audit Events
 
@@ -519,7 +519,7 @@ Which embedding model and answer model were configured?
 What retrieval limit and access-control mode were used?
 ```
 
-Provider-policy observe metadata is also included in RAG audit records:
+Provider-policy metadata is also included in RAG audit records:
 
 ```text
 provider_policy_mode=observe
@@ -530,7 +530,7 @@ provider_policy_reasons=confidential_external_ai_blocked
 provider_policy_document_ids=27
 ```
 
-This means the system can audit when authorized context would be disallowed for the configured AI provider without blocking answers yet.
+This means the system can audit or enforce when authorized context is disallowed for the configured AI provider.
 
 Audit events can be listed through `GET /audit-events` by confidential users for local review.
 
@@ -564,15 +564,22 @@ This project now has a provider/data-egress policy foundation:
   - `reranking`
 - tested provider-policy decision service
 - upload/list/detail support for provider-policy metadata
-- observe-mode provider-policy audit during `/ask/rag`
+- upload-time provider-policy enforcement for `embedding` before file read/text extraction/chunking/storage
+- observe/enforce provider-policy controls during `/ask/rag` answer generation
 
-Current observe-mode behavior:
+Current provider-policy behavior:
 
 ```text
-authorized retrieval
-  -> evaluate provider policy for distinct source documents
-  -> write provider-policy decision metadata to the RAG audit event
-  -> still generate the answer normally
+document upload
+  -> evaluate provider policy from declared metadata for operation=embedding
+  -> in observe mode, continue upload and audit the decision
+  -> in enforce mode, block disallowed content before file read, extraction, chunking, embedding, or storage
+
+RAG answer generation
+  -> retrieve authorized context
+  -> evaluate provider policy for distinct source documents with operation=answer_generation
+  -> in observe mode, answer normally and audit the decision
+  -> in enforce mode, return a safe provider-policy fallback without calling the answer model
 ```
 
 Example manual verification:
@@ -580,30 +587,28 @@ Example manual verification:
 ```text
 confidential user asks about Executive_Risk_Memo
   -> authorization allows retrieval
-  -> provider policy observes external answer generation would be blocked
+  -> provider policy identifies external answer generation as blocked
   -> audit records confidential_external_ai_blocked
-  -> answer still returns because mode is observe
+  -> observe mode answers; enforce mode safely blocks answer generation
 ```
 
-Current limitation:
+Current production limitation:
 
-> Provider policy is observed and audited, but not yet enforced.
+> Provider policy now gates upload-time embedding and RAG answer generation, but the project still does not include a real local/private model route, redaction/de-identification pipeline, or production compliance validation.
 
 Target production rule:
 
 ```text
 public/internal content may use an external provider only if configuration permits
-restricted/confidential/PHI content should require an approved enterprise/private/local provider or return a policy-blocked response
+restricted/confidential/PHI content should require an approved enterprise/private/local provider, redaction/de-identification, retrieval-only handling, or a policy-blocked response
 ```
 
 Future production-oriented controls should include:
 
-- provider-policy enforce mode
-- local/private LLM support
+- local/private embedding and answer-generation providers
 - approved enterprise provider configuration
 - classification-based model routing
-- embedding-time provider policy
-- reranker provider policy
+- reranker provider policy enforcement
 - redaction or de-identification before chunking and embedding when required
 - post-retrieval scrubbing before prompt construction when required
 
@@ -624,25 +629,24 @@ Known limitations:
 - No React UI yet.
 - Smoke tests and rich-demo evals cover important local flows, including unauthorized high-similarity access checks, but broader automated test coverage is still limited.
 - No deployment hardening yet.
-- Provider policy is observe-only; no hard enforcement or provider routing yet.
-- No PHI/private-model routing yet.
+- Provider policy now enforces upload-time embedding and RAG answer generation, but no provider routing/local-private model path exists yet.
+- No PHI/private-model routing or redaction/de-identification pipeline yet.
 - No observability/OpenTelemetry yet.
 
 ## Planned Improvements
 
 Near-term roadmap:
 
-1. Document the provider/data-egress policy boundary across README and docs.
-2. Add provider-policy enforce mode for `/ask/rag`, behind configuration.
-3. Add embedding-time provider policy so PHI/local-only documents are not sent to external embedding providers.
-4. Harden ReBAC/document grants with direct user grant tests, denied edge cases, and clearer production admin behavior.
-5. Add a reranker abstraction so future local/API rerankers can be plugged in cleanly.
-6. Expand retrieval eval coverage for broad summaries, ambiguous source names, and same-question/different-user behavior.
-7. Add React demo UI.
-8. Add PHI/private-model routing and provider policy controls.
-9. Add token-aware chunking with paragraph/sentence boundary awareness.
-10. Add OCR support for scanned/image-only PDFs if needed.
-11. Add observability/OpenTelemetry.
+1. Add route-level and integration-style tests for provider-policy enforce mode on RAG answers and upload-time embedding.
+2. Add local/private provider route or explicit retrieval-only mode for blocked sensitive content.
+3. Harden ReBAC/document grants with direct user grant tests, denied edge cases, and clearer production admin behavior.
+4. Add a reranker abstraction so future local/API rerankers can be plugged in cleanly.
+5. Expand retrieval eval coverage for broad summaries, ambiguous source names, and same-question/ifferent-user behavior.
+6. Add React demo UI.
+7. Add PHI/private-model routing and redaction/de-identification controls.
+8. Add token-aware chunking with paragraph/sentence boundary awareness.
+9. Add OCR support for scanned/image-only PDFs if needed.
+10. Add observability/OpenTelemetry.
 
 Retrieval and chunking roadmap:
 
@@ -744,7 +748,7 @@ grounded answers
 safe fallback behavior
 source citations
 privacy-conscious auditability
-provider/data-egress policy observe auditing
+provider/data-egress policy auditing and enforcement
 realistic document ingestion
 retrieval-quality improvement without weakening access control
 ```

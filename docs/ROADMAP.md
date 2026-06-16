@@ -20,9 +20,12 @@ Done:
 - document provider-policy fields: `contains_phi`, `external_ai_approved`, `requires_local_processing`
 - tested provider-policy decision service for external, enterprise, and local providers
 - upload/list/detail support for provider-policy metadata
-- observe-mode provider-policy audit during `/ask/rag`
+- provider-policy observe/enforce mode for `/ask/rag` answer generation
 - rich-demo corpus
 - smoke tests and rich-demo evals, including unauthorized high-similarity access checks
+- upload-time provider-policy gate for `embedding` before file read/extraction/chunking/embedding/storage
+- upload provider-policy success/block audit metadata
+- upload provider-policy enforcement regression test
 - architecture/security documentation package
 
 Not done yet:
@@ -31,21 +34,20 @@ Not done yet:
 - production authentication/JWT/OIDC
 - full production ReBAC/Zanzibar-style authorization
 - OCR/scanned PDF support
-- provider policy enforcement/routing
-- embedding-time provider policy enforcement
+- provider routing and local/private model implementation
 - PHI-ready local/private model path
 - observability/tracing
 - async/background ingestion
 
 ## Priority order
 
-### 1. Provider-policy docs and demo polish
+### 1. Provider-policy tests and demo polish
 
-The latest provider-policy work should be reflected clearly in README, architecture, security, demo, and roadmap docs.
+The latest provider-policy work now gates both upload-time embedding and RAG answer generation. Keep docs, demos, and tests aligned with that reality.
 
 Goal:
 
-> Make the new distinction obvious: authorization decides who can retrieve content; provider policy decides where authorized content may be processed.
+> Make the distinction obvious: authorization decides who can retrieve content; provider policy decides where authorized content may be processed.
 
 ### 2. Documentation polish
 
@@ -130,7 +132,7 @@ Keep it simple. The backend/security story is the differentiator.
 
 ### 7. Provider / PHI policy boundary
 
-Status: foundation and observe mode are implemented.
+Status: provider-policy foundation, observe mode, and enforce mode are implemented for the two current external model-call paths: upload-time embedding and RAG answer generation.
 
 Done:
 
@@ -150,23 +152,29 @@ Done:
 - upload provider-policy metadata
 - list/detail provider-policy metadata
 - upload audit metadata for provider-policy fields
-- `/ask/rag` observe-mode provider-policy audit for answer generation
+- `/ask/rag` provider-policy audit/enforcement for answer generation
+- upload-time embedding provider-policy audit/enforcement before content processing
 
 Current behavior:
 
 ```text
-authorized retrieval
-  -> provider policy evaluated in observe mode
-  -> provider_policy_* fields written to RAG audit details
-  -> answer still generated normally
+upload-time embedding
+  -> provider policy evaluated from declared metadata
+  -> observe mode audits and continues
+  -> enforce mode blocks before file read/extraction/chunking/embedding/storage
+
+RAG answer generation
+  -> authorized retrieval
+  -> provider policy evaluated for source documents
+  -> observe mode audits and answers
+  -> enforce mode returns safe fallback without calling answer model
 ```
 
 Next:
 
-- `PROVIDER_POLICY_MODE=off|observe|enforce`
-- `AI_PROVIDER_MODE=external|enterprise|local`
-- enforce mode for RAG answer generation
-- embedding-time provider policy
+- route-level tests proving answer model is not called when `/ask/rag` enforce blocks
+- observe-mode upload test proving blocked policy is audited while upload proceeds
+- allowed-upload test proving normal documents still embed in enforce mode
 - reranker provider policy
 - local/private model route
 - retrieval-only mode
@@ -254,13 +262,13 @@ Production should separate:
 - break-glass access
 - audit reviewer role
 
-### Provider policy is observe-only
+### Provider policy does not equal PHI readiness
 
-The project now has provider-policy fields, a tested decision service, upload metadata, and observe-mode RAG audit.
+The project now has provider-policy fields, a tested decision service, upload metadata, upload-time embedding enforcement, and RAG answer-generation enforcement.
 
-Hard enforcement and provider routing are still future work.
+Provider routing, redaction/de-identification, and real local/private provider implementations are still future work.
 
-Until enforce mode, embedding-time policy, redaction, and local/private model paths exist, do not claim PHI readiness.
+Do not claim PHI readiness until those production controls exist and are validated.
 
 ### Text-based PDF only
 
@@ -293,5 +301,5 @@ Avoid:
 - adding GraphRAG before the current retrieval story is polished
 - adding Ory Keto/OpenFGA before hardening the SQL-native grant model
 - adding OCR before UI/security/doc polish
-- claiming PHI readiness before provider-policy enforcement, embedding-time controls, redaction, and local/private routing exist
+- claiming PHI readiness before redaction, local/private routing, compliance validation, and production auth exist
 - overengineering Kubernetes/Helm before the project is demoable

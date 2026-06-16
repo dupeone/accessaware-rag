@@ -10,7 +10,7 @@ It should prove four things:
 2. retrieval quality works across multiple related documents
 3. lower-clearance users get grounded fallback instead of leaked sources or answers
 4. audit metadata shows what happened without logging sensitive content
-5. provider-policy observe mode records when authorized context would be blocked for external AI processing
+5. provider-policy observe/enforce mode records or blocks external AI processing for upload-time embedding and RAG answer generation
 
 ## Start / health check
 
@@ -87,11 +87,11 @@ git log --oneline -5
 Expected recent checkpoint should include the TrustedPrincipal and provider-policy work, such as:
 
 ```text
-98fa6eb Add provider policy observe audit for RAG
-f5c0417 Add upload provider policy metadata
-90f6e96 Add provider policy decision service
-869c305 Add document provider policy fields
-b0e1e4e Add principal access audit details test
+4130b63 Add upload provider policy enforcement test
+0b71898 Audit embedding provider policy on upload success
+1b6f82d Gate document upload embeddings by provider policy
+ccd39f1 Return chunk-level RAG sources
+b92a067 Enforce provider policy for RAG answers
 ```
 
 If newer commits exist, verify they are expected.
@@ -210,7 +210,7 @@ Executive_Risk_Memo.txt
 
 Lower-clearance users should not retrieve this document, cite it as a source, or answer with its confidential facts.
 
-### 8. Show provider-policy observe audit
+### 8. Show provider-policy audit for RAG answer generation
 
 Confidential prototype admin:
 
@@ -241,9 +241,28 @@ provider_policy_reasons=confidential_external_ai_blocked
 
 Demo point:
 
-> Authorization allowed the confidential user to retrieve the memo, but provider policy observed that this confidential context should not be externally processed. Observe mode audits the block reason without changing the answer yet.
+> Authorization allowed the confidential user to retrieve the memo, but provider policy identified that this confidential context should not be externally processed. Observe mode audits the block reason; enforce mode returns a safe fallback without calling the answer model.
 
-### 9. Show audit events
+
+### 9. Show upload-time embedding provider-policy enforcement
+
+With `PROVIDER_POLICY_MODE=enforce` and `AI_PROVIDER_MODE=external`, upload a confidential or PHI-marked document.
+
+Expected behavior:
+
+```text
+HTTP 403
+DOCUMENT_UPLOAD_BLOCKED audit event
+provider_policy_operation=embedding
+provider_policy_allowed=false
+provider_policy_enforced=true
+```
+
+Demo point:
+
+> The upload gate runs from declared metadata before file content is read, extracted, chunked, embedded, or stored. This closes the embedding-time data-egress gap for enforce mode.
+
+### 10. Show audit events
 
 Confidential/admin user:
 
@@ -285,4 +304,4 @@ Retrieval-quality explanation:
 
 Provider-policy explanation:
 
-> I separated authorization from data-egress policy. A principal may be authorized to retrieve a document, but the system can still audit whether that authorized content is allowed for external, enterprise, or local AI processing. Today it runs in observe mode for RAG answer generation; enforcement is the next step.
+> I separated authorization from data-egress policy. A principal may be authorized to retrieve a document, but the system still evaluates whether that content can be processed by the configured AI provider. The current prototype gates upload-time embedding and RAG answer generation with observe/enforce modes, while local/private provider routing and redaction remain future production work.

@@ -18,8 +18,8 @@ Authorization is part of the retrieval pipeline itself. It is not delegated to p
 | Database | PostgreSQL 16 |
 | Vector search | pgvector, 1536-dimension embeddings |
 | ORM / migrations | SQLAlchemy 2.0 + Alembic |
-| Embeddings | OpenAI `text-embedding-3-small`; provider policy is observed/audited, not enforced yet |
-| Answer model | OpenAI `gpt-4.1-mini` via Responses API; provider policy is observed/audited in RAG |
+| Embeddings | OpenAI `text-embedding-3-small`; upload-time provider policy can observe or enforce before embedding |
+| Answer model | OpenAI `gpt-4.1-mini` via Responses API; RAG answer-generation provider policy can observe or enforce before model calls |
 | Containers | Docker Compose: `accessaware-api`, `accessaware-db` |
 | Ingestion | `.txt`, `.docx`, and text-based `.pdf` |
 | Tests / evals | Pytest, `smoke-test.ps1`, `eval-rich-demo.ps1` |
@@ -43,6 +43,9 @@ Authorization is part of the retrieval pipeline itself. It is not delegated to p
 
 ```text
 upload / seed document
+  -> validate request metadata
+  -> evaluate provider policy for operation=embedding
+  -> if enforce mode blocks, audit and stop before file read/extraction/chunking/embedding/storage
   -> extract text
   -> chunk text
   -> estimate token count
@@ -61,8 +64,8 @@ user question
   -> dedupe candidates
   -> heuristic rerank authorized candidates
   -> build grounded answer context from authorized chunks only
-  -> evaluate provider/data-egress policy in observe mode
-  -> generate answer from authorized context only
+  -> evaluate provider/data-egress policy for answer_generation
+  -> generate answer from authorized context only when allowed, or return safe fallback in enforce mode
   -> return answer + source metadata
   -> write safe audit metadata, including provider-policy decision details
 ```
@@ -88,9 +91,9 @@ user question
 | `GET /health/vector` | pgvector health | Confirms vector extension availability. |
 | `GET /documents` | List documents visible to current principal | Uses TrustedPrincipal classification + grant checks. |
 | `GET /documents/{id}` | Read document detail/chunks | Uses TrustedPrincipal classification + grant checks; prevents direct-ID bypass. |
-| `POST /documents/upload` | Upload and ingest supported files | Requires TrustedPrincipal; stores classification, source, and provider-policy metadata. |
+| `POST /documents/upload` | Upload and ingest supported files | Requires TrustedPrincipal; evaluates embedding provider policy before content processing; stores classification, source, and provider-policy metadata when allowed. |
 | `POST /ask/vector` | Return authorized retrieval candidates | Authorization before vector ranking. |
-| `POST /ask/rag` | Return grounded answer and sources | Model sees authorized context only; provider policy is evaluated and audited in observe mode. |
+| `POST /ask/rag` | Return grounded answer and sources | Model sees authorized context only; provider policy is observed or enforced before answer generation. |
 | `GET /audit-events` | List audit events | Confidential/admin-only prototype endpoint. |
 
 ## Provider / data-egress policy boundary
@@ -131,14 +134,19 @@ answer_generation
 reranking
 ```
 
-Current RAG behavior is observe-only:
+Current behavior supports observe/enforce policy modes for two model-provider egress points:
 
 ```text
-authorized retrieval
-  -> dedupe source documents
-  -> evaluate provider policy for answer_generation using provider_mode=external
-  -> write provider_policy_* fields to RAG audit metadata
-  -> generate the answer normally
+upload-time embedding
+  -> evaluate provider policy from declared document metadata
+  -> observe mode: continue ingestion and audit the decision
+  -> enforce mode: block before file read, text extraction, chunking, embedding, or storage
+
+RAG answer generation
+  -> dedupe source documents from authorized retrieval results
+  -> evaluate provider policy for answer_generation using configured ai_provider_mode
+  -> observe mode: answer normally and audit the decision
+  -> enforce mode: return safe fallback without calling the answer model
 ```
 
 Example observed audit result for a confidential source document:
@@ -152,7 +160,7 @@ provider_policy_reasons=confidential_external_ai_blocked
 provider_policy_document_ids=27
 ```
 
-Enforcement and provider routing are future work.
+Provider routing, local/private model implementations, redaction, and de-identification are future work.
 
 ## Authorization boundary
 
@@ -197,6 +205,9 @@ Supported path:
 
 ```text
 file upload
+  -> validate request metadata
+  -> evaluate provider policy for operation=embedding
+  -> block in enforce mode before content processing if disallowed
   -> validate supported type
   -> extract text
   -> normalize text
@@ -244,9 +255,8 @@ The current system is intentionally backend-first and local-demo friendly. Produ
 - trusted identity and group claims
 - admin and break-glass roles separated from clearance
 - stricter grant policy for non-public documents
-- provider policy enforce mode and routing
-- embedding-time provider policy checks
-- private/local embedding and answer generation options
+- provider routing
+- local/private embedding and answer generation options
 - redaction/de-identification pipeline
 - observability and tracing
 - async/background ingestion

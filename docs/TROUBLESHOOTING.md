@@ -20,6 +20,12 @@ Unit tests:
 docker compose exec api uv run pytest
 ```
 
+Focused upload provider-policy test:
+
+```powershell
+docker compose exec api uv run pytest tests/test_upload_provider_policy.py
+```
+
 Smoke tests:
 
 ```powershell
@@ -73,6 +79,7 @@ If demo header auth appears to work outside demo mode, stop and inspect auth con
 | JSON body malformed | Bash-style quoting in PowerShell or inline `curl.exe` JSON. | Use `Invoke-RestMethod` with `ConvertTo-Json`, or write JSON to a temp file and pass `--data-binary "@file.json"`. |
 | Multipart `source` ignored | Sent as query param instead of form field. | Use `-F "source=..."`. |
 | Multipart `classification_level` ignored | Sent as query param instead of form field. | Use `-F "classification_level=..."`. |
+| Provider-policy blocked upload returns 403 | `PROVIDER_POLICY_MODE=enforce`, `AI_PROVIDER_MODE=external`, and metadata such as `classification_level=confidential`, `contains_phi=true`, `external_ai_approved=false`, or `requires_local_processing=true`. | This is expected. Use observe mode for audit-only rollout, local provider mode for local-only testing, or upload content approved for the configured provider. |
 | Script blocked | PowerShell execution policy. | Use `powershell -ExecutionPolicy Bypass -File ...`. |
 | API container cannot see file | Windows path vs container path. | Use `/tmp` in container or `docker compose cp`. |
 | Eval wording changes | LLM nondeterminism. | Assert expected filenames/key fragments, not exact prose. |
@@ -149,7 +156,7 @@ git add README.md docs\ARCHITECTURE.md docs\SECURITY.md docs\DEMO.md docs\ROADMA
 Commit:
 
 ```powershell
-git commit -m "Update docs for provider policy observe mode"
+git commit -m "Update docs for provider policy enforcement"
 ```
 
 ## Replacement checklist
