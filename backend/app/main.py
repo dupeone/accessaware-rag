@@ -95,16 +95,10 @@ def get_current_principal(
             detail="Unable to resolve trusted principal",
         ) from exc
 
-def build_deduped_sources(results: list[tuple[DocumentChunk, Document]]) -> list[dict]:
+def build_sources(results: list[tuple[DocumentChunk, Document]]) -> list[dict]:
     sources = []
-    seen_document_ids = set()
 
     for index, (chunk, document) in enumerate(results, start=1):
-        if document.id in seen_document_ids:
-            continue
-
-        seen_document_ids.add(document.id)
-
         sources.append(
             {
                 "citation": f"Source {index}",
@@ -1069,5 +1063,5 @@ def ask_rag(
             "allowed_classifications": allowed_classifications,
         },
         "answer": answer,
-        "sources": build_deduped_sources(results),
+        "sources": build_sources(results),
     }
