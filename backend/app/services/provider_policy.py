@@ -57,6 +57,14 @@ class ProviderPolicyDecision:
     required_provider_mode: str | None = None
 
 
+@dataclass(frozen=True)
+class ProviderPolicyAuditReport:
+    allowed: bool
+    details: str
+    reasons: list[str]
+    blocked_document_ids: list[int]
+
+
 def evaluate_provider_policy(
     document_policy: DocumentProviderPolicy,
     provider_mode: str,
@@ -123,25 +131,31 @@ def evaluate_provider_policy(
         reason="provider_policy_allowed",
     )
 
-
-def build_provider_policy_observe_audit_details(
+def build_provider_policy_audit_report(
     results: list[tuple[DocumentChunk, Document]],
     provider_policy_mode: str,
     ai_provider_mode: str,
-) -> str:
+) -> ProviderPolicyAuditReport:
     documents_by_id: dict[int, Document] = {}
 
     for _chunk, document in results:
         documents_by_id[document.id] = document
 
     if not documents_by_id:
-        return (
+        details = (
             f"provider_policy_mode={provider_policy_mode}; "
             f"ai_provider_mode={ai_provider_mode}; "
             f"provider_policy_operation={OPERATION_ANSWER_GENERATION}; "
             "provider_policy_allowed=true; "
             "provider_policy_reasons=none; "
             "provider_policy_document_ids=none"
+        )
+
+        return ProviderPolicyAuditReport(
+            allowed=True,
+            details=details,
+            reasons=[],
+            blocked_document_ids=[],
         )
 
     decisions = []
@@ -183,7 +197,7 @@ def build_provider_policy_observe_audit_details(
         }
     )
 
-    return (
+    details = (
         f"provider_policy_mode={provider_policy_mode}; "
         f"ai_provider_mode={ai_provider_mode}; "
         f"provider_policy_operation={OPERATION_ANSWER_GENERATION}; "
@@ -191,3 +205,22 @@ def build_provider_policy_observe_audit_details(
         f"provider_policy_reasons={','.join(provider_policy_reasons) if provider_policy_reasons else 'none'}; "
         f"provider_policy_document_ids={','.join(str(document_id) for document_id in provider_policy_document_ids) if provider_policy_document_ids else 'none'}"
     )
+
+    return ProviderPolicyAuditReport(
+        allowed=provider_policy_allowed,
+        details=details,
+        reasons=provider_policy_reasons,
+        blocked_document_ids=provider_policy_document_ids,
+    )
+
+
+def build_provider_policy_observe_audit_details(
+    results: list[tuple[DocumentChunk, Document]],
+    provider_policy_mode: str,
+    ai_provider_mode: str,
+) -> str:
+    return build_provider_policy_audit_report(
+        results,
+        provider_policy_mode=provider_policy_mode,
+        ai_provider_mode=ai_provider_mode,
+    ).details
