@@ -9,6 +9,8 @@ services:
       - DATABASE_URL=postgresql+psycopg://accessaware:accessaware@db:5432/accessaware
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - EMBEDDING_MODEL=text-embedding-3-small
+      - PROVIDER_POLICY_MODE=${PROVIDER_POLICY_MODE:-observe}
+      - AI_PROVIDER_MODE=${AI_PROVIDER_MODE:-external}
     volumes:
       - ./backend:/app
 

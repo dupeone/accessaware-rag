@@ -23,11 +23,17 @@ from app.services.embeddings import embed_text, EMBEDDING_MODEL
 from app.services.llm import CHAT_MODEL, generate_answer
 from app.services.principal import TrustedPrincipal, resolve_principal_from_user
 from app.services.provider_policy import (
-    build_provider_policy_observe_audit_details,
+    PROVIDER_POLICY_MODE_ENFORCE,
+    build_provider_policy_audit_report,
 )
 from app.services.retrieval import retrieve_authorized_chunks
 
 app = FastAPI(title="AccessAware RAG API", description="Secure AI data room for regulated documents.",  version="0.1.1",)
+
+PROVIDER_POLICY_FALLBACK_ANSWER = (
+    "Your authorized source material cannot be sent to the configured AI provider "
+    "under the current provider policy."
+)
 
 class AskRequest(BaseModel):
     question: str
@@ -947,11 +953,12 @@ def ask_rag(
     results = retrieval.results
     allowed_classifications = retrieval.allowed_classifications
     audit_details = retrieval.audit_details
-    provider_policy_audit_details = build_provider_policy_observe_audit_details(
+    provider_policy_report = build_provider_policy_audit_report(
         results,
         provider_policy_mode=settings.provider_policy_mode,
         ai_provider_mode=settings.ai_provider_mode,
     )
+    provider_policy_audit_details = provider_policy_report.details
 
     if not results:
         write_audit_event(
@@ -980,6 +987,40 @@ def ask_rag(
                 "allowed_classifications": allowed_classifications,
             },
             "answer": "I do not have enough authorized source material to answer that.",
+            "sources": [],
+        }
+
+    if (
+        settings.provider_policy_mode == PROVIDER_POLICY_MODE_ENFORCE
+        and not provider_policy_report.allowed
+    ):
+        write_audit_event(
+            db,
+            AuditEventCreate(
+                event_type="RAG_QUESTION_ASKED",
+                user_email=principal.email,
+                user_id=principal.user_id,
+                route="POST /ask/rag",
+                details=(
+                    f"{audit_details}; "
+                    f"{provider_policy_audit_details}; "
+                    "provider_policy_enforced=true; "
+                    f"provider=openai; "
+                    f"embedding_model={EMBEDDING_MODEL}; "
+                    f"answer_model={CHAT_MODEL}; "
+                    f"seed_limit=3; final_context_limit=6"
+                ),
+            ),
+        )
+
+        return {
+            "question": question,
+            "user": {
+                "email": principal.email,
+                "clearance_level": principal.clearance_level,
+                "allowed_classifications": allowed_classifications,
+            },
+            "answer": PROVIDER_POLICY_FALLBACK_ANSWER,
             "sources": [],
         }
 
