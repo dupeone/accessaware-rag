@@ -23,8 +23,11 @@ from app.services.embeddings import embed_text, EMBEDDING_MODEL
 from app.services.llm import CHAT_MODEL, generate_answer
 from app.services.principal import TrustedPrincipal, resolve_principal_from_user
 from app.services.provider_policy import (
+    OPERATION_EMBEDDING,
     PROVIDER_POLICY_MODE_ENFORCE,
+    DocumentProviderPolicy,
     build_provider_policy_audit_report,
+    evaluate_provider_policy,
 )
 from app.services.retrieval import retrieve_authorized_chunks
 
@@ -211,6 +214,55 @@ async def upload_document(
         raise HTTPException(
             status_code=400,
             detail="classification_level must be one of: public, internal, restricted, confidential",
+        )
+
+    embedding_provider_policy_decision = evaluate_provider_policy(
+        DocumentProviderPolicy(
+            classification_level=classification_level,
+            contains_phi=contains_phi,
+            external_ai_approved=external_ai_approved,
+            requires_local_processing=requires_local_processing,
+        ),
+        provider_mode=settings.ai_provider_mode,
+        operation=OPERATION_EMBEDDING,
+    )
+
+    if (
+        settings.provider_policy_mode == PROVIDER_POLICY_MODE_ENFORCE
+        and not embedding_provider_policy_decision.allowed
+    ):
+        write_audit_event(
+            db,
+            AuditEventCreate(
+                event_type="DOCUMENT_UPLOAD_BLOCKED",
+                user_email=principal.email,
+                user_id=principal.user_id,
+                route="POST /documents/upload",
+                details=(
+                    f"filename={file.filename or 'uploaded.txt'}; "
+                    f"classification_level={classification_level}; "
+                    f"source={source}; "
+                    f"contains_phi={str(contains_phi).lower()}; "
+                    f"external_ai_approved={str(external_ai_approved).lower()}; "
+                    f"requires_local_processing={str(requires_local_processing).lower()}; "
+                    f"provider_policy_mode={settings.provider_policy_mode}; "
+                    f"ai_provider_mode={settings.ai_provider_mode}; "
+                    f"provider_policy_operation={OPERATION_EMBEDDING}; "
+                    "provider_policy_allowed=false; "
+                    f"provider_policy_reason={embedding_provider_policy_decision.reason}; "
+                    "provider_policy_enforced=true; "
+                    f"auth_source={principal.auth_source}; "
+                    f"is_demo_identity={str(principal.is_demo_identity).lower()}"
+                ),
+            ),
+        )
+
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Document upload blocked by provider policy for embedding. "
+                "This content is not eligible for the configured AI provider."
+            ),
         )
 
     file_bytes = await file.read()
