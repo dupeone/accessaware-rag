@@ -619,7 +619,7 @@ This is not production-ready yet.
 Known limitations:
 
 - Local demo identity starts from a gated X-User-Email header, then resolves into a server-side TrustedPrincipal. JWT/OIDC integration is planned for production-style authentication.
-- Clearance, admin/view-all behavior, and break-glass access are not separated yet.
+D- Clearance, admin/view-all behavior, and break-glass access are not separated yet.
 - Group/document grants work, but need more hardening around direct user grants, denied edge cases, and production-style admin behavior.
 - Supported ingestion currently includes `.txt`, `.docx`, and text-based `.pdf`.
 - Scanned/image-only PDFs are not supported yet because OCR is intentionally deferred.
@@ -689,50 +689,6 @@ UI roadmap:
 - Show classification badges.
 - Show allowed classifications.
 - Possibly show audit trail for confidential/admin users.
-
-## Development Workflow Notes
-
-Useful PowerShell commands:
-
-```powershell
-git status
-```
-
-```powershell
-git --no-pager diff -- backend/app/main.py
-```
-
-```powershell
-git --no-pager diff --unified=80 -- backend/app/main.py
-```
-
-```powershell
-git diff --stat
-```
-
-`git --no-pager diff` is often easier to read in PowerShell than plain `git diff`.
-
-For JSON POST requests in PowerShell, prefer `Invoke-RestMethod` with `ConvertTo-Json` rather than fragile `curl.exe -d $body` patterns.
-
-## Safe Shutdown
-
-Before stopping work:
-
-```powershell
-git status
-```
-
-Confirm:
-
-```text
-nothing to commit, working tree clean
-```
-
-Then stop containers:
-
-```powershell
-docker compose stop
-```
 
 ## Current Project Story
 
