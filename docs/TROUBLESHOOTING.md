@@ -5,7 +5,7 @@
 ```powershell
 cd D:\Projects\RAG\accessaware-rag
 git status
-$env:OPENAI_API_KEY="sk-..."
+$env:OPENAI_API_KEY="<your_openai_api_key>"
 docker compose up -d
 curl.exe http://localhost:8000/health
 curl.exe http://localhost:8000/health/db
