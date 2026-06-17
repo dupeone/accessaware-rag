@@ -618,7 +618,7 @@ This is not production-ready yet.
 
 Known limitations:
 
-- Auth uses gated demo/local `X-User-Email` identity instead of JWT/OIDC.
+- Local demo identity starts from a gated X-User-Email header, then resolves into a server-side TrustedPrincipal. JWT/OIDC integration is planned for production-style authentication.
 - Clearance, admin/view-all behavior, and break-glass access are not separated yet.
 - Group/document grants work, but need more hardening around direct user grants, denied edge cases, and production-style admin behavior.
 - Supported ingestion currently includes `.txt`, `.docx`, and text-based `.pdf`.
