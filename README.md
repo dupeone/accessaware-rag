@@ -641,7 +641,7 @@ Near-term roadmap:
 2. Add local/private provider route or explicit retrieval-only mode for blocked sensitive content.
 3. Harden ReBAC/document grants with direct user grant tests, denied edge cases, and clearer production admin behavior.
 4. Add a reranker abstraction so future local/API rerankers can be plugged in cleanly.
-5. Expand retrieval eval coverage for broad summaries, ambiguous source names, and same-question/ifferent-user behavior.
+5. Expand retrieval eval coverage for broad summaries, ambiguous source names, and same-question/different-user behavior.
 6. Add React demo UI.
 7. Add PHI/private-model routing and redaction/de-identification controls.
 8. Add token-aware chunking with paragraph/sentence boundary awareness.
